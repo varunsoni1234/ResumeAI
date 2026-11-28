@@ -1,0 +1,251 @@
+import type { ResumeData, ResumeTheme } from "./types";
+
+export const defaultResumeData: ResumeData = {
+  linkedin: "https://linkedin.com/in/johndoe",
+  github: "https://github.com/johndoe",
+  portfolio: "https://johndoe.dev",
+  website: "",
+  name: "John Doe",
+  email: "john.doe@example.com",
+  phone: "+1 (555) 234-5678",
+  location: "San Francisco, CA",
+  summary: "Results-driven Senior Software Engineer with 6+ years of expertise in architecting high-performance distributed systems and cloud applications. Spearheaded microservices migration serving 15M+ monthly active users with 99.99% uptime.",
+  skills: "React, TypeScript, Next.js, Node.js, Python, FastAPI, PostgreSQL, Redis, Docker, Kubernetes, AWS (ECS, Lambda, S3), GraphQL, CI/CD",
+  education: [
+    { school: "University of California, Berkeley", degree: "B.S. Computer Science", year: "2018" },
+    { school: "Stanford University", degree: "M.S. Software Systems", year: "2020" },
+  ],
+  experience: [
+    {
+      company: "Google Cloud",
+      role: "Senior Software Engineer",
+      period: "2022 - Present",
+      desc: "• Architected high-throughput event-driven microservices processing 12,000 requests/sec with sub-50ms latency.\n• Mentored 6 junior engineers and improved team test coverage from 64% to 92%.\n• Optimized database query plans and Redis caching, cutting cloud infrastructure costs by $180,000 annually.",
+    },
+    {
+      company: "Stripe",
+      role: "Software Engineer",
+      period: "2019 - 2022",
+      desc: "• Built customizable merchant checkout dashboards using React and TypeScript used by 45,000+ businesses.\n• Implemented automated CI/CD deployment pipelines reducing deployment rollback rate by 75%.\n• Collaborated with product designers to launch international multi-currency payment workflows.",
+    },
+  ],
+  projects: [
+    {
+      name: "AI Resume & ATS Optimization Engine",
+      desc: "Built full-stack AI resume parser using NLP and LLMs with instant semantic scoring and keyword tailoring.",
+      tech: "Next.js, TypeScript, Python, Gemini API, PostgreSQL, Tailwind CSS",
+    },
+    {
+      name: "Distributed Real-Time Collaboration Canvas",
+      desc: "Engineered real-time canvas editor supporting concurrent multi-user editing with conflict-free replicated data types (CRDTs).",
+      tech: "React, WebSockets, Redis, WebAssembly, Go",
+    },
+  ],
+  certifications: [
+    { name: "AWS Certified Solutions Architect – Professional", issuer: "Amazon Web Services", year: "2023" },
+    { name: "Certified Kubernetes Administrator (CKA)", issuer: "Cloud Native Computing Foundation", year: "2022" },
+  ],
+  languages: [
+    { language: "English", proficiency: "Native / Bilingual" },
+    { language: "Spanish", proficiency: "Professional Working" },
+  ],
+  sectionOrder: ["summary", "skills", "experience", "projects", "education", "certifications", "languages"],
+  hiddenSections: [],
+};
+
+export const demoProfiles: Record<string, { label: string; role: string; data: ResumeData; recommendedTheme: ResumeTheme }> = {
+  softwareEngineer: {
+    label: "Senior Software Engineer",
+    role: "Full-Stack & Cloud Architecture",
+    recommendedTheme: "software-engineer",
+    data: defaultResumeData,
+  },
+  dataScientist: {
+    label: "AI / Data Scientist",
+    role: "Machine Learning & Analytics",
+    recommendedTheme: "data-scientist",
+    data: {
+      linkedin: "https://linkedin.com/in/alex-rivera-ds",
+      github: "https://github.com/alexrivera-ai",
+      portfolio: "https://alexrivera.ai",
+      website: "",
+      name: "Dr. Alex Rivera",
+      email: "alex.rivera@ai-research.org",
+      phone: "+1 (555) 876-5432",
+      location: "Boston, MA",
+      summary: "Lead Data Scientist and Machine Learning Researcher with 7+ years delivering production-grade predictive models and generative AI systems. Proven record in increasing forecasting accuracy by 28% and scaling NLP inference pipelines.",
+      skills: "Python, PyTorch, TensorFlow, Scikit-Learn, SQL, Pandas, NumPy, Spark, MLflow, AWS SageMaker, Docker, LLM Fine-Tuning, RAG Architecture",
+      education: [
+        { school: "Massachusetts Institute of Technology", degree: "Ph.D. in Computational Data Science", year: "2020" },
+        { school: "Carnegie Mellon University", degree: "B.S. in Applied Mathematics & Statistics", year: "2016" },
+      ],
+      experience: [
+        {
+          company: "OpenAI Ecosystem Partner Labs",
+          role: "Lead Machine Learning Engineer",
+          period: "2021 - Present",
+          desc: "• Designed enterprise retrieval-augmented generation (RAG) pipelines over 50M+ unstructured documents with 94% precision.\n• Deployed transformer models on GPU clusters reducing p99 inference latency from 320ms to 45ms.\n• Led cross-functional research teams publishing 3 papers at NeurIPS and ICML on efficient model quantization.",
+        },
+        {
+          company: "Spotify",
+          role: "Senior Data Scientist",
+          period: "2018 - 2021",
+          desc: "• Developed contextual recommendation algorithms that lifted user session listening time by 14.2% across 8M daily active listeners.\n• Automated feature engineering workflows processing 2TB daily streaming logs using Apache Spark and Databricks.",
+        },
+      ],
+      projects: [
+        {
+          name: "DeepHealth: Medical Imaging Classifier",
+          desc: "Built multi-modal vision transformer diagnosing chest radiographs with 98.2% AUROC, outperforming existing baselines.",
+          tech: "PyTorch, TorchVision, FastAPI, Docker, CUDA",
+        },
+        {
+          name: "Automated Stock Market Sentiment Engine",
+          desc: "Streamed real-time financial news and social sentiments with BERT embeddings for quantitative trading signals.",
+          tech: "Python, HuggingFace, Kafka, Cassandra, Docker",
+        },
+      ],
+      certifications: [
+        { name: "TensorFlow Certified Developer", issuer: "Google", year: "2021" },
+        { name: "AWS Certified Machine Learning – Specialty", issuer: "Amazon Web Services", year: "2022" },
+      ],
+      languages: [
+        { language: "English", proficiency: "Native" },
+        { language: "German", proficiency: "Conversational" },
+      ],
+      sectionOrder: ["summary", "skills", "experience", "projects", "education", "certifications", "languages"],
+      hiddenSections: [],
+    },
+  },
+  fresher: {
+    label: "College Graduate / Fresher",
+    role: "Junior Developer / Tech Intern",
+    recommendedTheme: "fresher",
+    data: {
+      linkedin: "https://linkedin.com/in/emily-zhang-dev",
+      github: "https://github.com/emilyzhang-code",
+      portfolio: "https://emilyzhang.github.io",
+      website: "",
+      name: "Emily Zhang",
+      email: "emily.zhang@alumni.edu",
+      phone: "+1 (555) 432-1098",
+      location: "Seattle, WA",
+      summary: "Ambitious Computer Science Graduate (GPA 3.88/4.0) with strong foundations in full-stack web development, data structures, and algorithms. Built 4 production web applications with 1,500+ active users during university hackathons.",
+      skills: "JavaScript, TypeScript, React, Tailwind CSS, Python, Node.js, Express, MongoDB, Git, GitHub Actions, Figma, Linux",
+      education: [
+        { school: "University of Washington", degree: "B.S. in Computer Science (Dean's Honor List)", year: "2024" },
+      ],
+      experience: [
+        {
+          company: "TechNova Inc.",
+          role: "Software Engineering Intern",
+          period: "Summer 2023",
+          desc: "• Developed responsive UI components for the customer onboarding portal using React and Tailwind CSS.\n• Created 25+ unit and integration tests with Vitest, increasing test coverage by 18%.\n• Resolved 14 critical UI bug tickets ahead of quarterly product release.",
+        },
+      ],
+      projects: [
+        {
+          name: "CampusConnect — Student Peer Tutoring App",
+          desc: "Full-stack mobile-responsive marketplace connecting university students with peer tutors. Handled authentication, bookings, and messaging.",
+          tech: "React, Node.js, Express, MongoDB, Socket.io",
+        },
+        {
+          name: "Smart Expense & Budget Tracker",
+          desc: "Visual personal finance manager with categorized spending charts, CSV statement parser, and monthly budget alerts.",
+          tech: "TypeScript, Next.js, Chart.js, Supabase",
+        },
+      ],
+      certifications: [
+        { name: "Meta Front-End Developer Professional Certificate", issuer: "Meta / Coursera", year: "2023" },
+      ],
+      languages: [
+        { language: "English", proficiency: "Native" },
+        { language: "Mandarin Chinese", proficiency: "Bilingual" },
+      ],
+      sectionOrder: ["education", "skills", "projects", "experience", "certifications", "languages", "summary"],
+      hiddenSections: [],
+    },
+  },
+  productManager: {
+    label: "Senior Product Manager",
+    role: "Product Strategy & Growth",
+    recommendedTheme: "experienced",
+    data: {
+      linkedin: "https://linkedin.com/in/marcus-vance-pm",
+      github: "",
+      portfolio: "https://marcusvance.me",
+      website: "",
+      name: "Marcus Vance",
+      email: "marcus.vance@executive.io",
+      phone: "+1 (555) 345-6789",
+      location: "New York, NY",
+      summary: "Strategic Lead Product Manager with 8+ years scaling B2B SaaS and consumer tech products from 0 to $20M ARR. Expert in product roadmapping, user research, agile execution, and cross-functional leadership across design and engineering teams.",
+      skills: "Product Roadmapping, OKR Strategy, Data Analytics (Mixpanel, Amplitude, SQL), Agile / Scrum, User Research, Wireframing, A/B Testing, Go-To-Market (GTM)",
+      education: [
+        { school: "Columbia Business School", degree: "Master of Business Administration (MBA)", year: "2018" },
+        { school: "Cornell University", degree: "B.A. in Economics & Information Science", year: "2015" },
+      ],
+      experience: [
+        {
+          company: "HubSpot",
+          role: "Principal Product Manager",
+          period: "2021 - Present",
+          desc: "• Defined product vision and executed the roadmap for AI-assisted CRM features, driving $14M net new ARR in year one.\n• Led a 22-person squad of engineers, UX researchers, and marketers across 3 global hubs.\n• Improved user retention by 23% by redesigning core workflow navigation based on 100+ user interviews.",
+        },
+        {
+          company: "DoorDash",
+          role: "Senior Product Manager (Merchant Growth)",
+          period: "2018 - 2021",
+          desc: "• Launched merchant self-serve onboarding flow, cutting merchant activation time from 14 days to 48 hours.\n• Spearheaded A/B testing experimentation program increasing merchant conversion rate by 19.5%.",
+        },
+      ],
+      projects: [
+        {
+          name: "B2B SaaS Growth & Churn Predictive Engine",
+          desc: "Conceptualized and launched customer health scoring dashboard identifying at-risk accounts 60 days before contract renewal.",
+          tech: "Mixpanel, Salesforce CRM, Snowflake, Tableau",
+        },
+      ],
+      certifications: [
+        { name: "Pragmatic Institute Certified (PMC-III)", issuer: "Pragmatic Institute", year: "2020" },
+        { name: "Certified Scrum Product Owner (CSPO)", issuer: "Scrum Alliance", year: "2019" },
+      ],
+      languages: [
+        { language: "English", proficiency: "Native" },
+        { language: "French", proficiency: "Professional" },
+      ],
+      sectionOrder: ["summary", "experience", "skills", "projects", "education", "certifications", "languages"],
+      hiddenSections: [],
+    },
+  },
+};
+
+export const themeMeta: Record<ResumeTheme, { label: string; accent: string }> = {
+  classic: { label: "ATS-Friendly Minimal", accent: "hsl(220 60% 35%)" },
+  modern: { label: "Modern Corporate", accent: "hsl(217 91% 50%)" },
+  "software-engineer": { label: "Software Developer / IT", accent: "hsl(240 60% 55%)" },
+  "data-scientist": { label: "Data Science / AI / ML", accent: "hsl(200 80% 45%)" },
+  "marketing-sales": { label: "Marketing & Sales", accent: "hsl(15 85% 50%)" },
+  "finance-accounting": { label: "Finance & Accounting", accent: "hsl(220 40% 25%)" },
+  fresher: { label: "Fresher / Student", accent: "hsl(160 60% 40%)" },
+  "creative-design": { label: "Creative / Design", accent: "hsl(285 75% 55%)" },
+  "management-executive": { label: "Management / Executive", accent: "hsl(225 65% 30%)" },
+  "academic-research": { label: "Academic / Research", accent: "hsl(210 25% 35%)" },
+  // Backwards-compatible aliases
+  experienced: { label: "Management / Executive", accent: "hsl(225 65% 30%)" },
+  compact: { label: "Finance & Accounting", accent: "hsl(220 40% 25%)" },
+  technical: { label: "Creative / Design", accent: "hsl(285 75% 55%)" },
+  "ml-engineer": { label: "Data Science / AI / ML", accent: "hsl(330 70% 50%)" },
+  devops: { label: "Software Developer / IT", accent: "hsl(145 70% 35%)" },
+};
+
+export const colorPresets = [
+  { name: "Executive Navy", accent: "#1e3a8a", text: "#0f172a", border: "#cbd5e1" },
+  { name: "Modern Cobalt", accent: "#2563eb", text: "#1e293b", border: "#e2e8f0" },
+  { name: "Emerald Tech", accent: "#059669", text: "#064e3b", border: "#a7f3d0" },
+  { name: "Royal Purple", accent: "#7c3aed", text: "#3b0764", border: "#e9d5ff" },
+  { name: "Crimson Bold", accent: "#dc2626", text: "#450a0a", border: "#fecaca" },
+  { name: "Amber Warm", accent: "#d97706", text: "#451a03", border: "#fde68a" },
+  { name: "Slate Minimal", accent: "#475569", text: "#0f172a", border: "#cbd5e1" },
+  { name: "Cyber Teal", accent: "#0d9488", text: "#134e4a", border: "#99f6e4" },
+];
