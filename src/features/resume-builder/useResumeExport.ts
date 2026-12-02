@@ -3,10 +3,11 @@ import { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import type { ResumeData, ResumeTheme } from "./types";
 
-const A4_WIDTH_PX = 794; // 210mm at 96 DPI
-const A4_HEIGHT_PX = 1123; // 297mm at 96 DPI
-const PAGE_TOP_MARGIN_PX = 40; // ~10.5mm continuation top margin
-const PAGE_BOTTOM_MARGIN_PX = 40; // ~10.5mm bottom margin
+// 72 DPI A4 dimensions matching the 595x842 live preview 1:1
+const A4_WIDTH_PX = 595;
+const A4_HEIGHT_PX = 842;
+const PAGE_TOP_MARGIN_PX = 28; // ~10mm continuation page top breathing room
+const PAGE_BOTTOM_MARGIN_PX = 28; // ~10mm bottom safety margin on multi-page splits
 
 export interface FullResumeState {
   data: ResumeData;
@@ -41,7 +42,12 @@ export function computePageSlices(
   bottomMarginPx: number = PAGE_BOTTOM_MARGIN_PX,
 ): PageSlice[] {
   if (totalHeightPx <= 0) {
-    return [{ startY: 0, endY: 1, topPaddingPx: 0 }];
+    return [{ startY: 0, endY: pageHeightPx, topPaddingPx: 0 }];
+  }
+
+  // Fits cleanly on a single A4 page with no bottom truncation
+  if (totalHeightPx <= pageHeightPx) {
+    return [{ startY: 0, endY: pageHeightPx, topPaddingPx: 0 }];
   }
 
   const sorted = [...blocks]
@@ -54,7 +60,7 @@ export function computePageSlices(
 
   while (cursor < totalHeightPx - 1) {
     const topPad = pageIndex === 0 ? 0 : topMarginPx;
-    const usableHeight = Math.max(200, pageHeightPx - topPad - bottomMarginPx);
+    const usableHeight = Math.max(180, pageHeightPx - topPad - bottomMarginPx);
     const maxEnd = cursor + usableHeight;
 
     if (totalHeightPx <= maxEnd) {
@@ -66,14 +72,13 @@ export function computePageSlices(
       break;
     }
 
-    // Find the earliest atomic block that crosses maxEnd
     const straddling = sorted.find(
-      (b) => b.top > cursor + 40 && b.top < maxEnd && b.bottom > maxEnd,
+      (b) => b.top > cursor + 36 && b.top < maxEnd && b.bottom > maxEnd,
     );
 
     let breakY = maxEnd;
     if (straddling) {
-      const candidate = Math.floor(straddling.top) - 6;
+      const candidate = Math.floor(straddling.top) - 4;
       if (candidate > cursor + 80) {
         breakY = candidate;
       }
@@ -88,7 +93,6 @@ export function computePageSlices(
     cursor = breakY;
     pageIndex += 1;
 
-    // Safety guard against infinite loops
     if (pageIndex > 20) break;
   }
 
@@ -115,6 +119,7 @@ export const useResumeExport = () => {
     clone.style.width = `${widthPx}px`;
     clone.style.maxWidth = `${widthPx}px`;
     clone.style.minWidth = `${widthPx}px`;
+    clone.style.minHeight = `${A4_HEIGHT_PX}px`;
     clone.style.transform = "none";
     clone.style.position = "fixed";
     clone.style.left = "-12000px";
@@ -122,9 +127,10 @@ export const useResumeExport = () => {
     clone.style.background = "#ffffff";
     clone.style.boxShadow = "none";
     clone.style.borderRadius = "0";
+    clone.style.letterSpacing = "normal";
+    clone.style.wordSpacing = "normal";
     clone.style.zIndex = "-1";
 
-    // Remove visual editor-only overlays
     clone
       .querySelectorAll(".no-export, .page-break-overlay, .page-break-guide")
       .forEach((guide) => guide.remove());
@@ -132,6 +138,26 @@ export const useResumeExport = () => {
     document.body.appendChild(clone);
 
     try {
+      let naturalHeight = Math.ceil(clone.scrollHeight);
+
+      // Avoid spilling 1-3 orphan lines onto an almost-empty Page 2
+      if (naturalHeight > A4_HEIGHT_PX && naturalHeight <= A4_HEIGHT_PX + 48) {
+        const innerThemeEl = clone.firstElementChild?.firstElementChild as HTMLElement | null;
+        if (innerThemeEl) {
+          innerThemeEl.style.lineHeight = "1.38";
+          naturalHeight = Math.ceil(clone.scrollHeight);
+        }
+      }
+
+      const targetPages = Math.max(1, Math.ceil(naturalHeight / A4_HEIGHT_PX));
+      const fullA4Height = targetPages * A4_HEIGHT_PX;
+
+      // Extend inner root flex container to exact full page height so sidebars/borders never cut off early
+      const innerRoot = clone.firstElementChild as HTMLElement | null;
+      if (innerRoot && innerRoot.firstElementChild instanceof HTMLElement) {
+        innerRoot.firstElementChild.style.minHeight = `${fullA4Height}px`;
+      }
+
       const cloneRect = clone.getBoundingClientRect();
       const blocks: ResumeBlockRect[] = Array.from(
         clone.querySelectorAll("[data-resume-block]"),
@@ -143,8 +169,8 @@ export const useResumeExport = () => {
         };
       });
 
-      const totalHeightPx = Math.max(1, Math.ceil(clone.scrollHeight));
-      const scaleFactor = 2.5;
+      const totalHeightPx = Math.max(A4_HEIGHT_PX, Math.ceil(clone.scrollHeight));
+      const scaleFactor = 4; // Ultra-sharp 288 DPI rendering matching A4 595x842 1:1
 
       const canvas = await html2canvas(clone, {
         scale: scaleFactor,
@@ -157,7 +183,7 @@ export const useResumeExport = () => {
         windowHeight: totalHeightPx,
       });
 
-      return { canvas, blocks, totalHeightPx, scaleFactor };
+      return { canvas, blocks, naturalHeight, totalHeightPx, scaleFactor };
     } finally {
       if (clone.parentNode) {
         clone.parentNode.removeChild(clone);
@@ -166,12 +192,12 @@ export const useResumeExport = () => {
   };
 
   const downloadPDF = async (filename = "resume.pdf") => {
-    toast.info("Generating multi-page A4 PDF...");
+    toast.info("Generating high-resolution A4 PDF...");
     const rendered = await renderCloneForExport(A4_WIDTH_PX);
     if (!rendered) return;
 
-    const { canvas, blocks, totalHeightPx, scaleFactor } = rendered;
-    const slices = computePageSlices(totalHeightPx, blocks);
+    const { canvas, blocks, naturalHeight, scaleFactor } = rendered;
+    const slices = computePageSlices(naturalHeight, blocks);
 
     const pdf = new jsPDF("p", "mm", "a4");
     const pdfWidthMm = pdf.internal.pageSize.getWidth();
@@ -182,9 +208,12 @@ export const useResumeExport = () => {
       if (index > 0) pdf.addPage();
 
       const srcY = Math.max(0, Math.round(slice.startY * scaleFactor));
-      const srcEnd = Math.min(canvas.height, Math.round(slice.endY * scaleFactor));
-      const srcHeight = Math.max(1, srcEnd - srcY);
       const destY = Math.round(slice.topPaddingPx * scaleFactor);
+      const isLast = index === slices.length - 1;
+      const srcEnd = isLast
+        ? Math.min(canvas.height, srcY + (pageCanvasHeightPx - destY))
+        : Math.min(canvas.height, Math.round(slice.endY * scaleFactor));
+      const srcHeight = Math.max(1, srcEnd - srcY);
 
       const pageCanvas = document.createElement("canvas");
       pageCanvas.width = canvas.width;
@@ -209,7 +238,7 @@ export const useResumeExport = () => {
       }
 
       const pageImgData = pageCanvas.toDataURL("image/png");
-      pdf.addImage(pageImgData, "PNG", 0, 0, pdfWidthMm, pdfHeightMm, undefined, "FAST");
+      pdf.addImage(pageImgData, "PNG", 0, 0, pdfWidthMm, pdfHeightMm, undefined, "SLOW");
     });
 
     pdf.save(filename);

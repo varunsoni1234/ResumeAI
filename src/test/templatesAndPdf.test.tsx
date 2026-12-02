@@ -36,54 +36,59 @@ describe("Professional Resume Templates", () => {
       const blocks = container.querySelectorAll("[data-resume-block]");
       expect(blocks.length).toBeGreaterThan(3);
 
+      // Ensure every template spans full A4 sheet height (842px) so sidebars/borders never cut off early
+      const themeRoot = container.firstElementChild?.firstElementChild as HTMLElement | null;
+      expect(themeRoot?.style.minHeight).toBe("842px");
+      expect(themeRoot?.style.display).toBe("flex");
+
       unmount();
     }
   });
 });
 
 describe("Multi-page PDF pagination (computePageSlices)", () => {
-  it("fits short content cleanly on a single A4 page", () => {
+  it("fits short content cleanly on a full single A4 page", () => {
     const slices = computePageSlices(
-      900,
+      780,
       [
         { top: 0, bottom: 120 },
-        { top: 140, bottom: 880 },
+        { top: 140, bottom: 760 },
       ],
-      1123,
-      40,
-      40,
+      842,
+      28,
+      28,
     );
 
     expect(slices).toHaveLength(1);
-    expect(slices[0]).toEqual({ startY: 0, endY: 900, topPaddingPx: 0 });
+    expect(slices[0]).toEqual({ startY: 0, endY: 842, topPaddingPx: 0 });
   });
 
   it("breaks cleanly before a straddling block instead of slicing text in half", () => {
-    // Page 1 usable height = 1123 - 40 = 1083px
-    // Block 3 starts at 1010 and ends at 1190 (straddles 1083!)
+    // Page 1 usable height = 842 - 28 = 814px
+    // Block 3 starts at 750 and ends at 920 (straddles 814!)
     const blocks = [
-      { top: 0, bottom: 140 },
-      { top: 160, bottom: 990 },
-      { top: 1010, bottom: 1190 },
-      { top: 1210, bottom: 1500 },
+      { top: 0, bottom: 120 },
+      { top: 140, bottom: 730 },
+      { top: 750, bottom: 920 },
+      { top: 940, bottom: 1180 },
     ];
 
-    const slices = computePageSlices(1550, blocks, 1123, 40, 40);
+    const slices = computePageSlices(1220, blocks, 842, 28, 28);
 
     expect(slices).toHaveLength(2);
-    // Breaks cleanly before block 3 (1010 - 6 = 1004)
-    expect(slices[0]).toEqual({ startY: 0, endY: 1004, topPaddingPx: 0 });
-    // Continuation page starts exactly at 1004 with top safety margin 40 and reaches end 1550
-    expect(slices[1]).toEqual({ startY: 1004, endY: 1550, topPaddingPx: 40 });
+    // Breaks cleanly before block 3 (750 - 4 = 746)
+    expect(slices[0]).toEqual({ startY: 0, endY: 746, topPaddingPx: 0 });
+    // Continuation page starts exactly at 746 with top safety margin 28 and reaches end 1220
+    expect(slices[1]).toEqual({ startY: 746, endY: 1220, topPaddingPx: 28 });
   });
 
   it("handles 3+ page resumes continuously without gaps or overlaps", () => {
     const blocks = Array.from({ length: 12 }, (_, idx) => ({
-      top: idx * 240,
-      bottom: idx * 240 + 210,
+      top: idx * 200,
+      bottom: idx * 200 + 180,
     }));
-    const totalHeight = 2880;
-    const slices = computePageSlices(totalHeight, blocks, 1123, 40, 40);
+    const totalHeight = 2400;
+    const slices = computePageSlices(totalHeight, blocks, 842, 28, 28);
 
     expect(slices.length).toBeGreaterThanOrEqual(3);
     expect(slices[0].startY).toBe(0);
@@ -91,7 +96,7 @@ describe("Multi-page PDF pagination (computePageSlices)", () => {
 
     for (let i = 1; i < slices.length; i++) {
       expect(slices[i].startY).toBe(slices[i - 1].endY);
-      expect(slices[i].topPaddingPx).toBe(40);
+      expect(slices[i].topPaddingPx).toBe(28);
     }
   });
 });

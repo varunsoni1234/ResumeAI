@@ -1583,9 +1583,9 @@ const ResumeBuilder = () => {
                             </SelectTrigger>
                             <SelectContent>
                               <SelectItem value="default">Theme Default</SelectItem>
-                              <SelectItem value="'Inter', system-ui, sans-serif">Inter (Modern Clean)</SelectItem>
+                              <SelectItem value="'Segoe UI', 'Helvetica Neue', Arial, sans-serif">Segoe UI / Clean Sans</SelectItem>
                               <SelectItem value="'Georgia', 'Times New Roman', serif">Georgia (Executive Serif)</SelectItem>
-                              <SelectItem value="'Arial', 'Helvetica', sans-serif">Arial (ATS Classic)</SelectItem>
+                              <SelectItem value="'Arial', 'Helvetica Neue', sans-serif">Arial (ATS Classic)</SelectItem>
                               <SelectItem value="'Fira Code', monospace">Fira Code (Tech Mono)</SelectItem>
                               <SelectItem value="'Garamond', serif">Garamond (Editorial)</SelectItem>
                             </SelectContent>
