@@ -1,0 +1,1 @@
+"""ResumeAI FastAPI backend package."""
