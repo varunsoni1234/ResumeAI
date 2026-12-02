@@ -14,9 +14,22 @@ dist-ssr
 
 # Environment variables — NEVER commit these
 .env
-.env.local
-.env.production
-.env.*.local
+.env.*
+!.env.example
+!backend/.env.example
+backend/.env
+backend/*.json
+*firebase-service-account*.json
+
+# Local backup archives
+*.zip
+
+# Python / Backend
+backend/.venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
 
 # Editor directories and files
 .vscode/*
