@@ -104,10 +104,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       return;
     }
 
-    const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
-      await syncBackendProfile(firebaseUser);
       setLoading(false);
+      // Sync PostgreSQL profile asynchronously so UI never blocks if backend is waking up
+      void syncBackendProfile(firebaseUser);
     });
 
     return () => unsubscribe();

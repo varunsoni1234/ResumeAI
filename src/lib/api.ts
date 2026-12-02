@@ -85,6 +85,8 @@ export class ApiError extends Error {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 6000;
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const currentUser = auth?.currentUser;
   const token = currentUser ? await currentUser.getIdToken() : null;
@@ -97,10 +99,24 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    ...options,
-    headers,
-  });
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...options,
+      headers,
+      signal: options.signal ?? controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new ApiError("Backend server timed out. Ensure FastAPI is running on port 8000.", 504);
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
 
   if (response.status === 204) {
     return undefined as T;
