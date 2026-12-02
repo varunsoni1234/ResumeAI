@@ -19,7 +19,7 @@ import {
 } from "firebase/auth";
 import { toast } from "sonner";
 
-import { api, type BackendUser } from "@/lib/api";
+import { api, type AppThemeId, type BackendUser } from "@/lib/api";
 import { auth, googleProvider, isFirebaseConfigured } from "@/lib/firebase";
 
 interface AuthContextType {
@@ -40,6 +40,7 @@ interface AuthContextType {
   updateProfile: (profileData: {
     full_name?: string;
     avatar_url?: string;
+    app_theme?: AppThemeId;
   }) => Promise<{ error: Error | null }>;
   updatePassword: (password: string) => Promise<{ error: Error | null }>;
   refreshProfile: () => Promise<void>;
@@ -196,21 +197,29 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     }
   };
 
-  const updateProfile = async (profileData: { full_name?: string; avatar_url?: string }) => {
+  const updateProfile = async (profileData: {
+    full_name?: string;
+    avatar_url?: string;
+    app_theme?: AppThemeId;
+  }) => {
     if (!auth?.currentUser) {
       return { error: new Error("Not authenticated.") };
     }
 
     try {
-      await firebaseUpdateProfile(auth.currentUser, {
-        displayName: profileData.full_name ?? auth.currentUser.displayName ?? undefined,
-        photoURL: profileData.avatar_url ?? auth.currentUser.photoURL ?? undefined,
-      });
+      if (profileData.full_name !== undefined || profileData.avatar_url !== undefined) {
+        await firebaseUpdateProfile(auth.currentUser, {
+          displayName: profileData.full_name ?? auth.currentUser.displayName ?? undefined,
+          photoURL: profileData.avatar_url ?? auth.currentUser.photoURL ?? undefined,
+        });
+      }
 
       const updated = await api.updateProfile(profileData);
       setProfile(updated);
       setBackendSynced(true);
-      toast.success("Profile updated successfully!");
+      if (profileData.full_name !== undefined || profileData.avatar_url !== undefined) {
+        toast.success("Profile updated successfully!");
+      }
       return { error: null };
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to update profile";

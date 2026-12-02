@@ -40,6 +40,8 @@ def update_profile(
         current_user.full_name = payload.full_name.strip() or None
     if payload.avatar_url is not None:
         current_user.avatar_url = payload.avatar_url.strip() or None
+    if payload.app_theme is not None:
+        current_user.app_theme = payload.app_theme
 
     db.add(current_user)
     db.commit()

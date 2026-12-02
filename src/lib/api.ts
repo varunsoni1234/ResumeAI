@@ -3,6 +3,14 @@ import type { ResumeData, ResumeTheme } from "@/features/resume-builder/types";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000/api/v1").replace(/\/+$/, "");
 
+export type AppThemeId =
+  | "light"
+  | "dark"
+  | "midnight-sapphire"
+  | "emerald-noir"
+  | "royal-amethyst"
+  | "warm-ivory";
+
 export interface BackendUser {
   id: string;
   firebase_uid: string | null;
@@ -11,6 +19,7 @@ export interface BackendUser {
   avatar_url: string | null;
   auth_provider: string | null;
   role: string;
+  app_theme?: AppThemeId;
   is_active: boolean;
   created_at: string;
   updated_at: string;
@@ -119,7 +128,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 export const api = {
   health: () => request<{ status: string; service: string; database: string }>("/health"),
   fetchMe: () => request<BackendUser>("/auth/me"),
-  updateProfile: (payload: { full_name?: string; avatar_url?: string }) =>
+  updateProfile: (payload: { full_name?: string; avatar_url?: string; app_theme?: AppThemeId }) =>
     request<BackendUser>("/auth/profile", {
       method: "PATCH",
       body: JSON.stringify(payload),

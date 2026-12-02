@@ -83,11 +83,21 @@ def test_profile_update(client: TestClient) -> None:
             json={
                 "full_name": "Updated Name",
                 "avatar_url": "https://example.com/new.png",
+                "app_theme": "midnight-sapphire",
             },
         )
         assert patch_res.status_code == 200
         assert patch_res.json()["full_name"] == "Updated Name"
         assert patch_res.json()["avatar_url"] == "https://example.com/new.png"
+        assert patch_res.json()["app_theme"] == "midnight-sapphire"
+
+        # Invalid theme id rejected
+        bad_theme_res = client.patch(
+            "/api/v1/auth/profile",
+            headers=_auth_header(),
+            json={"app_theme": "nonexistent-theme"},
+        )
+        assert bad_theme_res.status_code == 422
 
 
 def test_resume_crud_and_ownership_isolation(client: TestClient) -> None:
