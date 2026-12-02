@@ -6,6 +6,7 @@ type ThemeComponentProps = {
   accent: string;
   textColor?: string;
   borderColor?: string;
+  scale: number;
 };
 
 export const isSectionVisible = (data: ResumeData, sectionKey: string): boolean => {
@@ -24,7 +25,6 @@ export const getOrderedSectionKeys = (data: ResumeData, availableKeys: string[])
     }
   }
 
-  // Add any available keys not mentioned in customOrder
   for (const k of availableKeys) {
     if (!set.has(k) && isSectionVisible(data, k)) {
       result.push(k);
@@ -37,329 +37,766 @@ export const getOrderedSectionKeys = (data: ResumeData, availableKeys: string[])
 const getSkills = (skills: string) =>
   skills.split(",").map((s) => s.trim()).filter(Boolean);
 
-const HeaderLinks = ({ data, color }: { data: ResumeData; color?: string }) => {
+const sz = (px: number, scale: number) => `${(px * scale).toFixed(2)}px`;
+
+const BulletLines = ({
+  text,
+  color = "#334155",
+  fontSize,
+}: {
+  text?: string;
+  color?: string;
+  fontSize: string;
+}) => {
+  if (!text?.trim()) return null;
+  const lines = text
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  return (
+    <div style={{ marginTop: "3px" }}>
+      {lines.map((line, idx) => {
+        const hasBullet = /^[•\-*▸]/.test(line);
+        const clean = line.replace(/^[•\-*▸]\s*/, "");
+        return (
+          <p
+            key={idx}
+            style={{
+              margin: "2px 0 0",
+              color,
+              fontSize,
+              lineHeight: 1.45,
+              paddingLeft: hasBullet || lines.length > 1 ? "10px" : "0px",
+              textIndent: hasBullet || lines.length > 1 ? "-10px" : "0px",
+            }}
+          >
+            {hasBullet || lines.length > 1 ? `• ${clean}` : clean}
+          </p>
+        );
+      })}
+    </div>
+  );
+};
+
+const HeaderLinks = ({
+  data,
+  color,
+  align = "left",
+  fontSize = "8.5px",
+}: {
+  data: ResumeData;
+  color?: string;
+  align?: "left" | "center" | "right";
+  fontSize?: string;
+}) => {
   const links = [data.linkedin, data.github, data.portfolio, data.website].filter(Boolean);
   if (links.length === 0) return null;
+  const justify =
+    align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start";
   return (
-    <div className="flex flex-wrap gap-x-3 gap-y-0.5" style={{ fontSize: "8px", color: color || "#666" }}>
+    <div
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        justifyContent: justify,
+        gap: "4px 10px",
+        marginTop: "3px",
+        fontSize,
+        color: color || "#475569",
+      }}
+    >
       {links.map((link) => (
-        <span key={link}>{link.replace(/^https?:\/\//, "")}</span>
+        <span key={link}>{link.replace(/^https?:\/\/(www\.)?/, "")}</span>
       ))}
     </div>
   );
 };
 
-/* ─── 1. CLASSIC ─── */
-const ClassicResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor }) => {
-  const tc = textColor || "#1a1a1a";
+/* ─── 1. CLASSIC (ATS-Friendly Minimal Professional) ─── */
+const ClassicResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+  const tc = textColor || "#111827";
   const bc = borderColor || accent;
+
+  const headingStyle: React.CSSProperties = {
+    fontSize: sz(9.5, scale),
+    fontWeight: 700,
+    color: accent,
+    textTransform: "uppercase",
+    letterSpacing: "1.4px",
+    borderBottom: `1px solid ${bc}40`,
+    paddingBottom: "3px",
+    marginBottom: "6px",
+  };
 
   const sections: Record<string, ReactNode> = {
     summary: data.summary ? (
-      <section style={{ marginTop: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: "1.5px", marginBottom: "4px" }}>Professional Summary</h3>
-        <p style={{ color: "#444" }}>{data.summary}</p>
+      <section data-resume-block style={{ marginTop: "11px" }}>
+        <h3 style={headingStyle}>Professional Summary</h3>
+        <p style={{ color: "#374151", margin: 0, lineHeight: 1.5 }}>{data.summary}</p>
       </section>
     ) : null,
     experience: data.experience.length > 0 ? (
-      <section style={{ marginTop: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: "1.5px", marginBottom: "4px" }}>Experience</h3>
+      <section style={{ marginTop: "11px" }}>
+        <h3 data-resume-block style={headingStyle}>Work Experience</h3>
         {data.experience.map((exp, i) => (
-          <div key={i} style={{ marginBottom: "8px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
-              <div><p style={{ fontWeight: 600, color: tc, margin: 0 }}>{exp.role}</p><p style={{ color: "#666", margin: 0, fontSize: "9px" }}>{exp.company}</p></div>
-              <span style={{ color: "#666", fontSize: "9px", whiteSpace: "nowrap" }}>{exp.period}</span>
+          <div key={i} data-resume-block style={{ marginBottom: "9px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+              <div>
+                <span style={{ fontWeight: 700, color: tc, fontSize: sz(10.5, scale) }}>{exp.role}</span>
+                {exp.company && (
+                  <span style={{ color: "#4b5563", fontSize: sz(9.5, scale) }}> — {exp.company}</span>
+                )}
+              </div>
+              <span style={{ color: "#6b7280", fontSize: sz(8.5, scale), whiteSpace: "nowrap" }}>{exp.period}</span>
             </div>
-            <p style={{ color: "#555", marginTop: "2px", whiteSpace: "pre-line" }}>{exp.desc}</p>
+            <BulletLines text={exp.desc} color="#374151" fontSize={sz(9.5, scale)} />
           </div>
         ))}
       </section>
     ) : null,
     education: data.education.length > 0 ? (
-      <section style={{ marginTop: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: "1.5px", marginBottom: "4px" }}>Education</h3>
-        {data.education.map((edu, i) => (<p key={i} style={{ color: "#555", margin: "2px 0" }}><span style={{ fontWeight: 600, color: tc }}>{edu.degree}</span> — {edu.school} ({edu.year})</p>))}
+      <section data-resume-block style={{ marginTop: "11px" }}>
+        <h3 style={headingStyle}>Education</h3>
+        {data.education.map((edu, i) => (
+          <div key={i} style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+            <span style={{ color: "#374151" }}>
+              <strong style={{ color: tc }}>{edu.degree}</strong>
+              {edu.school ? ` — ${edu.school}` : ""}
+            </span>
+            <span style={{ color: "#6b7280", fontSize: sz(8.5, scale), whiteSpace: "nowrap" }}>{edu.year}</span>
+          </div>
+        ))}
       </section>
     ) : null,
     skills: data.skills ? (
-      <section style={{ marginTop: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: "1.5px", marginBottom: "4px" }}>Skills</h3>
-        <p style={{ color: "#555" }}>{data.skills}</p>
+      <section data-resume-block style={{ marginTop: "11px" }}>
+        <h3 style={headingStyle}>Core Skills</h3>
+        <p style={{ color: "#374151", margin: 0, lineHeight: 1.5 }}>{data.skills}</p>
       </section>
     ) : null,
     projects: data.projects.length > 0 ? (
-      <section style={{ marginTop: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: "1.5px", marginBottom: "4px" }}>Projects</h3>
-        {data.projects.map((p, i) => (<div key={i} style={{ marginBottom: "6px" }}><p style={{ fontWeight: 600, color: tc, margin: 0 }}>{p.name}</p><p style={{ fontSize: "8px", color: "#888", margin: "1px 0" }}>{p.tech}</p><p style={{ color: "#555", margin: 0, whiteSpace: "pre-line" }}>{p.desc}</p></div>))}
+      <section style={{ marginTop: "11px" }}>
+        <h3 data-resume-block style={headingStyle}>Projects</h3>
+        {data.projects.map((p, i) => (
+          <div key={i} data-resume-block style={{ marginBottom: "7px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+              <span style={{ fontWeight: 700, color: tc }}>{p.name}</span>
+              {p.tech && <span style={{ fontSize: sz(8.5, scale), color: "#6b7280" }}>{p.tech}</span>}
+            </div>
+            <BulletLines text={p.desc} color="#374151" fontSize={sz(9.3, scale)} />
+          </div>
+        ))}
       </section>
     ) : null,
     certifications: data.certifications && data.certifications.length > 0 ? (
-      <section style={{ marginTop: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: "1.5px", marginBottom: "4px" }}>Certifications</h3>
+      <section data-resume-block style={{ marginTop: "11px" }}>
+        <h3 style={headingStyle}>Certifications</h3>
         {data.certifications.map((c, i) => (
-          <p key={i} style={{ color: "#555", margin: "2px 0" }}><span style={{ fontWeight: 600, color: tc }}>{c.name}</span> — {c.issuer} {c.year ? `(${c.year})` : ""}</p>
+          <p key={i} style={{ color: "#374151", margin: "3px 0" }}>
+            <strong style={{ color: tc }}>{c.name}</strong>
+            {c.issuer ? ` — ${c.issuer}` : ""} {c.year ? `(${c.year})` : ""}
+          </p>
         ))}
       </section>
     ) : null,
     languages: data.languages && data.languages.length > 0 ? (
-      <section style={{ marginTop: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, color: accent, textTransform: "uppercase", letterSpacing: "1.5px", marginBottom: "4px" }}>Languages</h3>
-        <p style={{ color: "#555", margin: "2px 0" }}>{data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}</p>
+      <section data-resume-block style={{ marginTop: "11px" }}>
+        <h3 style={headingStyle}>Languages</h3>
+        <p style={{ color: "#374151", margin: 0 }}>
+          {data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}
+        </p>
       </section>
     ) : null,
   };
 
-  const orderedKeys = getOrderedSectionKeys(data, ["summary", "experience", "education", "skills", "projects", "certifications", "languages"]);
+  const orderedKeys = getOrderedSectionKeys(data, [
+    "summary",
+    "experience",
+    "skills",
+    "projects",
+    "education",
+    "certifications",
+    "languages",
+  ]);
 
   return (
-    <div style={{ fontFamily: "'Georgia', 'Times New Roman', serif", background: "#fff", color: tc, border: `1px solid ${bc}30`, padding: "24px", fontSize: "10px", lineHeight: "1.4" }}>
-      <header style={{ textAlign: "center", paddingBottom: "10px", borderBottom: `2px solid ${bc}` }}>
-        <h2 style={{ fontSize: "20px", fontWeight: 700, color: tc, margin: 0, letterSpacing: "0.5px" }}>{data.name || "Your Name"}</h2>
-        <p style={{ color: "#666", fontSize: "9px", marginTop: "4px" }}>{[data.email, data.phone, data.location].filter(Boolean).join(" • ")}</p>
-        <HeaderLinks data={data} />
+    <div
+      style={{
+        fontFamily: "'Georgia', 'Times New Roman', serif",
+        background: "#ffffff",
+        color: tc,
+        padding: "28px 30px",
+        fontSize: sz(10, scale),
+        lineHeight: 1.45,
+      }}
+    >
+      <header data-resume-block style={{ textAlign: "center", paddingBottom: "10px", borderBottom: `2px solid ${bc}` }}>
+        <h2 style={{ fontSize: sz(21, scale), fontWeight: 700, color: tc, margin: 0, letterSpacing: "0.4px" }}>
+          {data.name || "Your Name"}
+        </h2>
+        {data.targetJobTitle && (
+          <p style={{ fontSize: sz(10, scale), fontWeight: 600, color: accent, margin: "2px 0 0" }}>
+            {data.targetJobTitle}
+          </p>
+        )}
+        <p style={{ color: "#4b5563", fontSize: sz(9, scale), margin: "4px 0 0" }}>
+          {[data.email, data.phone, data.location].filter(Boolean).join("  •  ")}
+        </p>
+        <HeaderLinks data={data} align="center" fontSize={sz(8.5, scale)} />
       </header>
-      {orderedKeys.map((key) => sections[key] ? <div key={key}>{sections[key]}</div> : null)}
+      {orderedKeys.map((key) => (sections[key] ? <div key={key}>{sections[key]}</div> : null))}
     </div>
   );
 };
 
-/* ─── 2. MODERN ─── */
-const ModernResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor }) => {
-  const tc = textColor || "#1a1a1a";
+/* ─── 2. MODERN CORPORATE ─── */
+const ModernResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+  const tc = textColor || "#0f172a";
   const bc = borderColor || accent;
+
+  const asideHeading: React.CSSProperties = {
+    fontSize: sz(8.8, scale),
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "1.2px",
+    borderBottom: "1px solid rgba(255,255,255,0.28)",
+    paddingBottom: "4px",
+    marginBottom: "7px",
+  };
+
+  const mainHeading: React.CSSProperties = {
+    fontSize: sz(9.5, scale),
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "1.2px",
+    color: accent,
+    borderBottom: `1.5px solid ${bc}30`,
+    paddingBottom: "3px",
+    marginBottom: "7px",
+  };
 
   const asideSections: Record<string, ReactNode> = {
     skills: data.skills ? (
-      <div style={{ marginTop: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", borderBottom: "1px solid rgba(255,255,255,0.3)", paddingBottom: "4px", marginBottom: "6px" }}>Skills</h3>
-        {getSkills(data.skills).map((s) => (<p key={s} style={{ fontSize: "9px", opacity: 0.9, margin: "2px 0" }}>▸ {s}</p>))}
+      <div data-resume-block style={{ marginTop: "14px" }}>
+        <h3 style={asideHeading}>Core Competencies</h3>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+          {getSkills(data.skills).map((s) => (
+            <span
+              key={s}
+              style={{
+                fontSize: sz(8.2, scale),
+                padding: "2px 6px",
+                borderRadius: "4px",
+                background: "rgba(255,255,255,0.14)",
+                color: "#ffffff",
+              }}
+            >
+              {s}
+            </span>
+          ))}
+        </div>
       </div>
     ) : null,
     education: data.education.length > 0 ? (
-      <div style={{ marginTop: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", borderBottom: "1px solid rgba(255,255,255,0.3)", paddingBottom: "4px", marginBottom: "6px" }}>Education</h3>
-        {data.education.map((edu, i) => (<div key={i} style={{ marginBottom: "6px", fontSize: "8px", opacity: 0.9 }}><p style={{ fontWeight: 600, margin: 0 }}>{edu.degree}</p><p style={{ margin: "1px 0" }}>{edu.school}</p><p style={{ margin: "1px 0" }}>{edu.year}</p></div>))}
+      <div data-resume-block style={{ marginTop: "14px" }}>
+        <h3 style={asideHeading}>Education</h3>
+        {data.education.map((edu, i) => (
+          <div key={i} style={{ marginBottom: "7px", fontSize: sz(8.6, scale), opacity: 0.95 }}>
+            <p style={{ fontWeight: 700, margin: 0 }}>{edu.degree}</p>
+            <p style={{ margin: "1px 0", opacity: 0.88 }}>{edu.school}</p>
+            <p style={{ margin: 0, opacity: 0.75, fontSize: sz(8, scale) }}>{edu.year}</p>
+          </div>
+        ))}
+      </div>
+    ) : null,
+    certifications: data.certifications && data.certifications.length > 0 ? (
+      <div data-resume-block style={{ marginTop: "14px" }}>
+        <h3 style={asideHeading}>Certifications</h3>
+        {data.certifications.map((c, i) => (
+          <p key={i} style={{ fontSize: sz(8.4, scale), opacity: 0.92, margin: "3px 0" }}>
+            <strong>{c.name}</strong>
+            {c.issuer ? ` — ${c.issuer}` : ""}
+          </p>
+        ))}
       </div>
     ) : null,
     languages: data.languages && data.languages.length > 0 ? (
-      <div style={{ marginTop: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", borderBottom: "1px solid rgba(255,255,255,0.3)", paddingBottom: "4px", marginBottom: "6px" }}>Languages</h3>
-        {data.languages.map((l, i) => (<p key={i} style={{ fontSize: "8px", opacity: 0.9, margin: "2px 0" }}>• {l.language} ({l.proficiency})</p>))}
+      <div data-resume-block style={{ marginTop: "14px" }}>
+        <h3 style={asideHeading}>Languages</h3>
+        {data.languages.map((l, i) => (
+          <p key={i} style={{ fontSize: sz(8.5, scale), opacity: 0.92, margin: "2px 0" }}>
+            {l.language} — {l.proficiency}
+          </p>
+        ))}
       </div>
     ) : null,
   };
 
   const mainSections: Record<string, ReactNode> = {
     summary: data.summary ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "4px" }}>Profile</h3>
-        <p style={{ color: "#555" }}>{data.summary}</p>
+      <section data-resume-block style={{ marginBottom: "12px" }}>
+        <h3 style={mainHeading}>Executive Profile</h3>
+        <p style={{ color: "#334155", margin: 0, lineHeight: 1.5 }}>{data.summary}</p>
       </section>
     ) : null,
     experience: data.experience.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "4px" }}>Work Experience</h3>
-        {data.experience.map((exp, i) => (<div key={i} style={{ marginBottom: "8px", paddingLeft: "10px", borderLeft: `3px solid ${bc}` }}><p style={{ fontWeight: 600, color: tc, margin: 0 }}>{exp.role} · <span style={{ color: "#888" }}>{exp.company}</span></p><p style={{ fontSize: "8px", color: "#888", margin: "2px 0" }}>{exp.period}</p><p style={{ color: "#555", margin: 0, whiteSpace: "pre-line" }}>{exp.desc}</p></div>))}
+      <section style={{ marginBottom: "12px" }}>
+        <h3 data-resume-block style={mainHeading}>Professional Experience</h3>
+        {data.experience.map((exp, i) => (
+          <div key={i} data-resume-block style={{ marginBottom: "9px", paddingLeft: "10px", borderLeft: `2.5px solid ${bc}` }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+              <p style={{ fontWeight: 700, color: tc, margin: 0, fontSize: sz(10.3, scale) }}>{exp.role}</p>
+              <span style={{ fontSize: sz(8.3, scale), color: "#64748b", whiteSpace: "nowrap" }}>{exp.period}</span>
+            </div>
+            <p style={{ fontSize: sz(9, scale), fontWeight: 600, color: accent, margin: "1px 0" }}>{exp.company}</p>
+            <BulletLines text={exp.desc} color="#334155" fontSize={sz(9.2, scale)} />
+          </div>
+        ))}
       </section>
     ) : null,
     projects: data.projects.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "4px" }}>Projects</h3>
-        {data.projects.map((p, i) => (<div key={i} style={{ marginBottom: "6px" }}><p style={{ fontWeight: 600, color: tc, margin: 0 }}>{p.name}</p><p style={{ fontSize: "8px", color: "#888", margin: "1px 0" }}>{p.tech}</p><p style={{ color: "#555", margin: 0, whiteSpace: "pre-line" }}>{p.desc}</p></div>))}
-      </section>
-    ) : null,
-    certifications: data.certifications && data.certifications.length > 0 ? (
-      <section>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "4px" }}>Certifications</h3>
-        {data.certifications.map((c, i) => (<p key={i} style={{ fontSize: "9px", color: "#555", margin: "2px 0" }}><strong>{c.name}</strong> — {c.issuer} ({c.year})</p>))}
+      <section style={{ marginBottom: "12px" }}>
+        <h3 data-resume-block style={mainHeading}>Key Initiatives & Projects</h3>
+        {data.projects.map((p, i) => (
+          <div key={i} data-resume-block style={{ marginBottom: "7px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+              <span style={{ fontWeight: 700, color: tc }}>{p.name}</span>
+              {p.tech && <span style={{ fontSize: sz(8, scale), color: "#64748b" }}>{p.tech}</span>}
+            </div>
+            <BulletLines text={p.desc} color="#334155" fontSize={sz(9.1, scale)} />
+          </div>
+        ))}
       </section>
     ) : null,
   };
 
-  const orderedAside = getOrderedSectionKeys(data, ["skills", "education", "languages"]);
-  const orderedMain = getOrderedSectionKeys(data, ["summary", "experience", "projects", "certifications"]);
+  const orderedAside = getOrderedSectionKeys(data, ["skills", "education", "certifications", "languages"]);
+  const orderedMain = getOrderedSectionKeys(data, ["summary", "experience", "projects"]);
 
   return (
-    <div style={{ background: "#fff", border: `1px solid ${bc}30`, fontSize: "10px", lineHeight: "1.4", overflow: "hidden" }}>
-      <div style={{ display: "grid", gridTemplateColumns: "35% 65%" }}>
-        <aside style={{ backgroundColor: accent, padding: "20px", color: "#fff" }}>
-          <h2 style={{ fontSize: "18px", fontWeight: 700, color: "#fff", margin: 0, lineHeight: "1.2" }}>{data.name || "Your Name"}</h2>
-          <div style={{ marginTop: "8px", fontSize: "8px", opacity: 0.9 }}><p style={{ margin: "2px 0" }}>{data.email}</p><p style={{ margin: "2px 0" }}>{data.phone}</p><p style={{ margin: "2px 0" }}>{data.location}</p></div>
-          {orderedAside.map((key) => asideSections[key] ? <div key={key}>{asideSections[key]}</div> : null)}
-          <HeaderLinks data={data} color="rgba(255,255,255,0.7)" />
+    <div style={{ background: "#ffffff", fontSize: sz(9.8, scale), lineHeight: 1.45, fontFamily: "'Inter', system-ui, sans-serif" }}>
+      <div style={{ display: "grid", gridTemplateColumns: "34% 66%", minHeight: "820px" }}>
+        <aside style={{ backgroundColor: accent, padding: "24px 18px", color: "#ffffff" }}>
+          <div data-resume-block>
+            <h2 style={{ fontSize: sz(18.5, scale), fontWeight: 700, color: "#ffffff", margin: 0, lineHeight: 1.2 }}>
+              {data.name || "Your Name"}
+            </h2>
+            {data.targetJobTitle && (
+              <p style={{ fontSize: sz(9.5, scale), color: "rgba(255,255,255,0.88)", margin: "4px 0 0", fontWeight: 500 }}>
+                {data.targetJobTitle}
+              </p>
+            )}
+            <div style={{ marginTop: "10px", fontSize: sz(8.4, scale), opacity: 0.92, lineHeight: 1.5 }}>
+              {data.email && <p style={{ margin: "2px 0", wordBreak: "break-word" }}>{data.email}</p>}
+              {data.phone && <p style={{ margin: "2px 0" }}>{data.phone}</p>}
+              {data.location && <p style={{ margin: "2px 0" }}>{data.location}</p>}
+            </div>
+            <HeaderLinks data={data} color="rgba(255,255,255,0.85)" fontSize={sz(8, scale)} />
+          </div>
+          {orderedAside.map((key) => (asideSections[key] ? <div key={key}>{asideSections[key]}</div> : null))}
         </aside>
-        <main style={{ padding: "20px", color: tc }}>
-          {orderedMain.map((key) => mainSections[key] ? <div key={key}>{mainSections[key]}</div> : null)}
+        <main style={{ padding: "24px 24px", color: tc }}>
+          {orderedMain.map((key) => (mainSections[key] ? <div key={key}>{mainSections[key]}</div> : null))}
         </main>
       </div>
     </div>
   );
 };
 
-/* ─── 3. FRESHER ─── */
-const FresherResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor }) => {
-  const tc = textColor || "#1a1a1a";
+/* ─── 3. FRESHER / ENTRY-LEVEL (Zero emojis, ATS clean) ─── */
+const FresherResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+  const tc = textColor || "#0f172a";
   const bc = borderColor || accent;
 
-  const leftSections: Record<string, ReactNode> = {
+  const heading: React.CSSProperties = {
+    fontSize: sz(9.2, scale),
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "1.2px",
+    color: accent,
+    borderBottom: `1.5px solid ${bc}35`,
+    paddingBottom: "3px",
+    marginBottom: "6px",
+  };
+
+  const sections: Record<string, ReactNode> = {
+    summary: data.summary ? (
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={heading}>Career Objective</h3>
+        <p style={{ color: "#334155", margin: 0, lineHeight: 1.5 }}>{data.summary}</p>
+      </section>
+    ) : null,
     education: data.education.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>🎓 Education</h3>
-        {data.education.map((edu, i) => (<div key={i} style={{ marginBottom: "8px", padding: "8px", borderRadius: "4px", background: "#f5f5f5" }}><p style={{ fontWeight: 600, color: tc, margin: 0 }}>{edu.degree}</p><p style={{ color: "#666", margin: "2px 0" }}>{edu.school}</p><p style={{ fontSize: "8px", color: "#888", margin: 0 }}>{edu.year}</p></div>))}
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={heading}>Education</h3>
+        {data.education.map((edu, i) => (
+          <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: "5px" }}>
+            <div>
+              <p style={{ fontWeight: 700, color: tc, margin: 0 }}>{edu.degree}</p>
+              <p style={{ color: "#475569", margin: "1px 0", fontSize: sz(9, scale) }}>{edu.school}</p>
+            </div>
+            <span style={{ fontSize: sz(8.5, scale), color: "#64748b", whiteSpace: "nowrap" }}>{edu.year}</span>
+          </div>
+        ))}
       </section>
     ) : null,
     skills: data.skills ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>💡 Skills</h3>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>{getSkills(data.skills).map((s) => (<span key={s} style={{ fontSize: "8px", padding: "2px 6px", borderRadius: "10px", color: "#fff", backgroundColor: accent }}>{s}</span>))}</div>
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={heading}>Technical Skills</h3>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "5px" }}>
+          {getSkills(data.skills).map((s) => (
+            <span
+              key={s}
+              style={{
+                fontSize: sz(8.5, scale),
+                padding: "2px 8px",
+                borderRadius: "4px",
+                background: `${accent}12`,
+                color: tc,
+                border: `1px solid ${accent}35`,
+                fontWeight: 500,
+              }}
+            >
+              {s}
+            </span>
+          ))}
+        </div>
       </section>
     ) : null,
-    languages: data.languages && data.languages.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>🌐 Languages</h3>
-        {data.languages.map((l, i) => (<p key={i} style={{ fontSize: "8.5px", color: "#555", margin: "2px 0" }}>• {l.language} ({l.proficiency})</p>))}
-      </section>
-    ) : null,
-  };
-
-  const rightSections: Record<string, ReactNode> = {
     projects: data.projects.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>🚀 Projects</h3>
-        {data.projects.map((p, i) => (<div key={i} style={{ marginBottom: "8px", padding: "8px", borderRadius: "4px", border: `1px solid ${bc}40` }}><p style={{ fontWeight: 600, color: tc, margin: 0 }}>{p.name}</p><p style={{ fontSize: "8px", color: "#888", margin: "1px 0" }}>{p.tech}</p><p style={{ color: "#555", marginTop: "3px", whiteSpace: "pre-line" }}>{p.desc}</p></div>))}
+      <section style={{ marginBottom: "11px" }}>
+        <h3 data-resume-block style={heading}>Academic & Personal Projects</h3>
+        {data.projects.map((p, i) => (
+          <div key={i} data-resume-block style={{ marginBottom: "8px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+              <span style={{ fontWeight: 700, color: tc }}>{p.name}</span>
+              {p.tech && <span style={{ fontSize: sz(8.2, scale), color: accent, fontWeight: 500 }}>{p.tech}</span>}
+            </div>
+            <BulletLines text={p.desc} color="#334155" fontSize={sz(9.3, scale)} />
+          </div>
+        ))}
       </section>
     ) : null,
     experience: data.experience.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>💼 Experience</h3>
-        {data.experience.map((exp, i) => (<div key={i} style={{ marginBottom: "6px" }}><p style={{ fontWeight: 500, color: tc, margin: 0 }}>{exp.role}</p><p style={{ fontSize: "8px", color: "#888", margin: "1px 0" }}>{exp.company} • {exp.period}</p></div>))}
+      <section style={{ marginBottom: "11px" }}>
+        <h3 data-resume-block style={heading}>Internships & Experience</h3>
+        {data.experience.map((exp, i) => (
+          <div key={i} data-resume-block style={{ marginBottom: "8px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
+              <span style={{ fontWeight: 700, color: tc }}>
+                {exp.role} {exp.company ? `— ${exp.company}` : ""}
+              </span>
+              <span style={{ fontSize: sz(8.5, scale), color: "#64748b", whiteSpace: "nowrap" }}>{exp.period}</span>
+            </div>
+            <BulletLines text={exp.desc} color="#334155" fontSize={sz(9.3, scale)} />
+          </div>
+        ))}
       </section>
     ) : null,
     certifications: data.certifications && data.certifications.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>📜 Certifications</h3>
-        {data.certifications.map((c, i) => (<p key={i} style={{ fontSize: "8.5px", color: "#555", margin: "2px 0" }}>• {c.name} ({c.issuer})</p>))}
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={heading}>Certifications</h3>
+        {data.certifications.map((c, i) => (
+          <p key={i} style={{ margin: "3px 0", color: "#334155" }}>
+            <strong style={{ color: tc }}>{c.name}</strong>
+            {c.issuer ? ` — ${c.issuer}` : ""} {c.year ? `(${c.year})` : ""}
+          </p>
+        ))}
+      </section>
+    ) : null,
+    languages: data.languages && data.languages.length > 0 ? (
+      <section data-resume-block>
+        <h3 style={heading}>Languages</h3>
+        <p style={{ margin: 0, color: "#334155" }}>
+          {data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}
+        </p>
       </section>
     ) : null,
   };
 
-  const orderedLeft = getOrderedSectionKeys(data, ["education", "skills", "languages"]);
-  const orderedRight = getOrderedSectionKeys(data, ["projects", "experience", "certifications"]);
+  const orderedKeys = getOrderedSectionKeys(data, [
+    "summary",
+    "education",
+    "skills",
+    "projects",
+    "experience",
+    "certifications",
+    "languages",
+  ]);
 
   return (
-    <div style={{ background: "#fff", border: `1px solid ${bc}30`, fontSize: "10px", lineHeight: "1.4", overflow: "hidden" }}>
-      <header style={{ backgroundColor: accent, padding: "20px", color: "#fff" }}>
-        <h2 style={{ fontSize: "20px", fontWeight: 700, color: "#fff", margin: 0 }}>{data.name || "Your Name"}</h2>
-        {isSectionVisible(data, "summary") && data.summary && <p style={{ fontSize: "9px", opacity: 0.9, marginTop: "4px" }}>{data.summary}</p>}
-        <div style={{ display: "flex", gap: "12px", marginTop: "6px", fontSize: "8px", opacity: 0.8 }}><span>{data.email}</span><span>{data.phone}</span><span>{data.location}</span></div>
+    <div style={{ background: "#ffffff", fontSize: sz(9.8, scale), lineHeight: 1.45, fontFamily: "'Inter', system-ui, sans-serif" }}>
+      <header data-resume-block style={{ backgroundColor: accent, padding: "22px 26px", color: "#ffffff" }}>
+        <h2 style={{ fontSize: sz(21, scale), fontWeight: 700, color: "#ffffff", margin: 0 }}>
+          {data.name || "Your Name"}
+        </h2>
+        {data.targetJobTitle && (
+          <p style={{ fontSize: sz(10, scale), opacity: 0.92, margin: "2px 0 0", fontWeight: 500 }}>
+            {data.targetJobTitle}
+          </p>
+        )}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 14px", marginTop: "6px", fontSize: sz(8.8, scale), opacity: 0.9 }}>
+          {data.email && <span>{data.email}</span>}
+          {data.phone && <span>{data.phone}</span>}
+          {data.location && <span>{data.location}</span>}
+        </div>
+        <HeaderLinks data={data} color="rgba(255,255,255,0.88)" fontSize={sz(8.2, scale)} />
       </header>
-      <div style={{ padding: "20px", display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px", color: tc }}>
-        <div>{orderedLeft.map((k) => leftSections[k] ? <div key={k}>{leftSections[k]}</div> : null)}</div>
-        <div>{orderedRight.map((k) => rightSections[k] ? <div key={k}>{rightSections[k]}</div> : null)}</div>
+      <div style={{ padding: "22px 26px", color: tc }}>
+        {orderedKeys.map((k) => (sections[k] ? <div key={k}>{sections[k]}</div> : null))}
       </div>
     </div>
   );
 };
 
-/* ─── 4. EXPERIENCED / EXECUTIVE ─── */
-const ExperiencedResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor }) => {
-  const tc = textColor || "#1a1a1a";
+/* ─── 4. MANAGEMENT & EXECUTIVE ─── */
+const ExperiencedResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+  const tc = textColor || "#0f172a";
   const bc = borderColor || accent;
 
+  const heading: React.CSSProperties = {
+    fontSize: sz(9.2, scale),
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "1.8px",
+    color: accent,
+    marginBottom: "7px",
+    borderBottom: `1px solid ${bc}30`,
+    paddingBottom: "3px",
+  };
+
   const sections: Record<string, ReactNode> = {
-    summary: data.summary ? <p style={{ color: "#555", marginTop: "4px" }}>{data.summary}</p> : null,
+    summary: data.summary ? (
+      <section data-resume-block style={{ marginTop: "12px" }}>
+        <h3 style={heading}>Executive Summary</h3>
+        <p style={{ color: "#334155", margin: 0, lineHeight: 1.5 }}>{data.summary}</p>
+      </section>
+    ) : null,
     experience: data.experience.length > 0 ? (
       <section style={{ marginTop: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "2px", color: accent, marginBottom: "8px" }}>Career Timeline</h3>
-        <div style={{ paddingLeft: "14px", borderLeft: `2px solid ${bc}50` }}>
-          {data.experience.map((exp, i) => (<div key={i} style={{ position: "relative", marginBottom: "10px" }}><span style={{ position: "absolute", left: "-19px", top: "4px", height: "8px", width: "8px", borderRadius: "50%", backgroundColor: accent }} /><p style={{ fontWeight: 700, color: tc, margin: 0 }}>{exp.role}</p><p style={{ fontSize: "8px", color: "#888", margin: "2px 0" }}>{exp.company} • {exp.period}</p><p style={{ color: "#555", marginTop: "2px", whiteSpace: "pre-line" }}>{exp.desc}</p></div>))}
+        <h3 data-resume-block style={heading}>Leadership & Career History</h3>
+        <div style={{ paddingLeft: "14px", borderLeft: `2px solid ${bc}45` }}>
+          {data.experience.map((exp, i) => (
+            <div key={i} data-resume-block style={{ position: "relative", marginBottom: "10px" }}>
+              <span
+                style={{
+                  position: "absolute",
+                  left: "-19px",
+                  top: "5px",
+                  height: "8px",
+                  width: "8px",
+                  borderRadius: "50%",
+                  backgroundColor: accent,
+                }}
+              />
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+                <p style={{ fontWeight: 700, color: tc, margin: 0, fontSize: sz(10.5, scale) }}>{exp.role}</p>
+                <span style={{ fontSize: sz(8.5, scale), color: "#64748b", whiteSpace: "nowrap" }}>{exp.period}</span>
+              </div>
+              <p style={{ fontSize: sz(9, scale), color: accent, fontWeight: 600, margin: "1px 0" }}>{exp.company}</p>
+              <BulletLines text={exp.desc} color="#334155" fontSize={sz(9.3, scale)} />
+            </div>
+          ))}
         </div>
       </section>
     ) : null,
     skills: data.skills ? (
-      <section style={{ marginTop: "12px" }}><h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "2px", color: accent, marginBottom: "6px" }}>Core Competencies</h3>{getSkills(data.skills).map((s) => (<p key={s} style={{ color: "#555", margin: "2px 0" }}>● {s}</p>))}</section>
+      <section data-resume-block style={{ marginTop: "12px" }}>
+        <h3 style={heading}>Core Competencies</h3>
+        <p style={{ color: "#334155", margin: 0, lineHeight: 1.5 }}>{data.skills}</p>
+      </section>
     ) : null,
     education: data.education.length > 0 ? (
-      <section style={{ marginTop: "12px" }}><h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "2px", color: accent, marginBottom: "6px" }}>Education</h3>{data.education.map((edu, i) => (<p key={i} style={{ color: "#555", marginBottom: "6px" }}><span style={{ fontWeight: 600, color: tc }}>{edu.degree}</span><br />{edu.school} · {edu.year}</p>))}</section>
+      <section data-resume-block style={{ marginTop: "12px" }}>
+        <h3 style={heading}>Education</h3>
+        {data.education.map((edu, i) => (
+          <div key={i} style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
+            <span style={{ color: "#334155" }}>
+              <strong style={{ color: tc }}>{edu.degree}</strong> — {edu.school}
+            </span>
+            <span style={{ fontSize: sz(8.5, scale), color: "#64748b" }}>{edu.year}</span>
+          </div>
+        ))}
+      </section>
     ) : null,
     projects: data.projects.length > 0 ? (
       <section style={{ marginTop: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "2px", color: accent, marginBottom: "6px" }}>Projects</h3>
-        {data.projects.map((p, i) => (<div key={i} style={{ marginBottom: "6px" }}><p style={{ fontWeight: 600, color: tc, margin: 0 }}>{p.name} <span style={{ fontSize: "8px", fontWeight: 400, color: "#888" }}>({p.tech})</span></p><p style={{ color: "#555", margin: "2px 0", whiteSpace: "pre-line" }}>{p.desc}</p></div>))}
+        <h3 data-resume-block style={heading}>Strategic Initiatives</h3>
+        {data.projects.map((p, i) => (
+          <div key={i} data-resume-block style={{ marginBottom: "7px" }}>
+            <p style={{ fontWeight: 700, color: tc, margin: 0 }}>
+              {p.name} {p.tech ? <span style={{ fontSize: sz(8.2, scale), fontWeight: 400, color: "#64748b" }}>({p.tech})</span> : null}
+            </p>
+            <BulletLines text={p.desc} color="#334155" fontSize={sz(9.2, scale)} />
+          </div>
+        ))}
       </section>
     ) : null,
     certifications: data.certifications && data.certifications.length > 0 ? (
-      <section style={{ marginTop: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "2px", color: accent, marginBottom: "6px" }}>Certifications</h3>
-        {data.certifications.map((c, i) => (<p key={i} style={{ color: "#555", margin: "2px 0" }}>• {c.name} — {c.issuer}</p>))}
+      <section data-resume-block style={{ marginTop: "12px" }}>
+        <h3 style={heading}>Board & Professional Credentials</h3>
+        {data.certifications.map((c, i) => (
+          <p key={i} style={{ color: "#334155", margin: "2px 0" }}>
+            <strong>{c.name}</strong> — {c.issuer} {c.year ? `(${c.year})` : ""}
+          </p>
+        ))}
       </section>
     ) : null,
     languages: data.languages && data.languages.length > 0 ? (
-      <section style={{ marginTop: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "2px", color: accent, marginBottom: "6px" }}>Languages</h3>
-        <p style={{ color: "#555", margin: "2px 0" }}>{data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}</p>
+      <section data-resume-block style={{ marginTop: "12px" }}>
+        <h3 style={heading}>Languages</h3>
+        <p style={{ color: "#334155", margin: 0 }}>
+          {data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}
+        </p>
       </section>
     ) : null,
   };
 
-  const orderedKeys = getOrderedSectionKeys(data, ["summary", "experience", "skills", "projects", "education", "certifications", "languages"]);
+  const orderedKeys = getOrderedSectionKeys(data, [
+    "summary",
+    "experience",
+    "skills",
+    "projects",
+    "education",
+    "certifications",
+    "languages",
+  ]);
 
   return (
-    <div style={{ background: "#fff", color: tc, border: `1px solid ${bc}30`, padding: "24px", fontSize: "10px", lineHeight: "1.4" }}>
-      <header style={{ paddingBottom: "10px", borderBottom: `3px solid ${bc}` }}>
-        <h2 style={{ fontSize: "22px", fontWeight: 700, color: accent, margin: 0 }}>{data.name || "Your Name"}</h2>
-        {isSectionVisible(data, "summary") && sections.summary}
-        <p style={{ fontSize: "8px", color: "#888", marginTop: "4px" }}>{[data.email, data.phone, data.location].filter(Boolean).join(" • ")}</p>
+    <div style={{ background: "#ffffff", color: tc, padding: "26px 28px", fontSize: sz(9.8, scale), lineHeight: 1.45, fontFamily: "'Inter', system-ui, sans-serif" }}>
+      <header data-resume-block style={{ paddingBottom: "12px", borderBottom: `3px solid ${bc}` }}>
+        <h2 style={{ fontSize: sz(22, scale), fontWeight: 700, color: accent, margin: 0 }}>{data.name || "Your Name"}</h2>
+        {data.targetJobTitle && (
+          <p style={{ fontSize: sz(10.2, scale), fontWeight: 600, color: tc, margin: "2px 0 0" }}>
+            {data.targetJobTitle}
+          </p>
+        )}
+        <p style={{ fontSize: sz(8.8, scale), color: "#475569", margin: "5px 0 0" }}>
+          {[data.email, data.phone, data.location].filter(Boolean).join("  •  ")}
+        </p>
+        <HeaderLinks data={data} color="#475569" fontSize={sz(8.3, scale)} />
       </header>
-      {orderedKeys.filter((k) => k !== "summary").map((key) => sections[key] ? <div key={key}>{sections[key]}</div> : null)}
+      {orderedKeys.map((key) => (sections[key] ? <div key={key}>{sections[key]}</div> : null))}
     </div>
   );
 };
 
-/* ─── 5. SOFTWARE ENGINEER ─── */
-const SoftwareEngineerResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor }) => {
-  const tc = textColor || "#1a1a1a";
+/* ─── 5. SOFTWARE ENGINEER / IT ─── */
+const SoftwareEngineerResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+  const tc = textColor || "#0f172a";
   const bc = borderColor || accent;
+
+  const sideHeading: React.CSSProperties = {
+    fontSize: sz(8.5, scale),
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "1.2px",
+    color: accent,
+    marginBottom: "6px",
+  };
+
+  const mainHeading: React.CSSProperties = {
+    fontSize: sz(9, scale),
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "1.2px",
+    color: accent,
+    borderBottom: `1px solid ${bc}30`,
+    paddingBottom: "3px",
+    marginBottom: "6px",
+  };
 
   const leftSections: Record<string, ReactNode> = {
     skills: data.skills ? (
-      <div style={{ marginBottom: "12px" }}>
-        <h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>Tech Stack</h3>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "3px" }}>{getSkills(data.skills).map((s) => (<span key={s} style={{ fontSize: "8px", padding: "2px 5px", borderRadius: "3px", background: `${accent}15`, color: accent, border: `1px solid ${accent}30` }}>{s}</span>))}</div>
+      <div data-resume-block style={{ marginBottom: "13px" }}>
+        <h3 style={sideHeading}>Tech Stack</h3>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+          {getSkills(data.skills).map((s) => (
+            <span
+              key={s}
+              style={{
+                fontSize: sz(8, scale),
+                padding: "2px 6px",
+                borderRadius: "4px",
+                background: `${accent}12`,
+                color: accent,
+                border: `1px solid ${accent}30`,
+                fontWeight: 500,
+              }}
+            >
+              {s}
+            </span>
+          ))}
+        </div>
       </div>
     ) : null,
     education: data.education.length > 0 ? (
-      <div style={{ marginBottom: "12px" }}>
-        <h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>Education</h3>
-        {data.education.map((edu, i) => (<div key={i} style={{ marginBottom: "6px", fontSize: "8px" }}><p style={{ fontWeight: 600, color: tc, margin: 0 }}>{edu.degree}</p><p style={{ color: "#888", margin: "1px 0" }}>{edu.school} · {edu.year}</p></div>))}
+      <div data-resume-block style={{ marginBottom: "13px" }}>
+        <h3 style={sideHeading}>Education</h3>
+        {data.education.map((edu, i) => (
+          <div key={i} style={{ marginBottom: "6px", fontSize: sz(8.5, scale) }}>
+            <p style={{ fontWeight: 700, color: tc, margin: 0 }}>{edu.degree}</p>
+            <p style={{ color: "#475569", margin: "1px 0" }}>{edu.school}</p>
+            <p style={{ color: "#64748b", margin: 0, fontSize: sz(8, scale) }}>{edu.year}</p>
+          </div>
+        ))}
       </div>
     ) : null,
     certifications: data.certifications && data.certifications.length > 0 ? (
-      <div style={{ marginBottom: "12px" }}>
-        <h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>Certifications</h3>
-        {data.certifications.map((c, i) => (<p key={i} style={{ fontSize: "8px", color: "#666", margin: "2px 0" }}>{c.name}</p>))}
+      <div data-resume-block style={{ marginBottom: "13px" }}>
+        <h3 style={sideHeading}>Certifications</h3>
+        {data.certifications.map((c, i) => (
+          <p key={i} style={{ fontSize: sz(8.3, scale), color: "#475569", margin: "3px 0" }}>
+            <strong style={{ color: tc }}>{c.name}</strong> {c.year ? `(${c.year})` : ""}
+          </p>
+        ))}
       </div>
     ) : null,
     languages: data.languages && data.languages.length > 0 ? (
-      <div>
-        <h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>Languages</h3>
-        {data.languages.map((l, i) => (<p key={i} style={{ fontSize: "8px", color: "#666", margin: "2px 0" }}>{l.language} ({l.proficiency})</p>))}
+      <div data-resume-block>
+        <h3 style={sideHeading}>Languages</h3>
+        {data.languages.map((l, i) => (
+          <p key={i} style={{ fontSize: sz(8.3, scale), color: "#475569", margin: "2px 0" }}>
+            {l.language} ({l.proficiency})
+          </p>
+        ))}
       </div>
     ) : null,
   };
 
   const rightSections: Record<string, ReactNode> = {
     summary: data.summary ? (
-      <section style={{ marginBottom: "10px" }}><h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "4px" }}>About</h3><p style={{ color: "#555" }}>{data.summary}</p></section>
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={mainHeading}>Engineering Profile</h3>
+        <p style={{ color: "#334155", margin: 0, lineHeight: 1.5 }}>{data.summary}</p>
+      </section>
     ) : null,
     experience: data.experience.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}><h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "4px" }}>Experience</h3>
-        {data.experience.map((exp, i) => (<div key={i} style={{ marginBottom: "8px" }}><div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}><p style={{ fontWeight: 700, color: tc, margin: 0 }}>{exp.role}</p><span style={{ fontSize: "8px", color: "#888", whiteSpace: "nowrap" }}>{exp.period}</span></div><p style={{ fontSize: "8px", color: accent, margin: "1px 0" }}>{exp.company}</p><p style={{ color: "#555", marginTop: "2px", whiteSpace: "pre-line" }}>{exp.desc}</p></div>))}
+      <section style={{ marginBottom: "11px" }}>
+        <h3 data-resume-block style={mainHeading}>Experience</h3>
+        {data.experience.map((exp, i) => (
+          <div key={i} data-resume-block style={{ marginBottom: "9px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+              <p style={{ fontWeight: 700, color: tc, margin: 0, fontSize: sz(10.2, scale) }}>{exp.role}</p>
+              <span style={{ fontSize: sz(8.2, scale), color: "#64748b", whiteSpace: "nowrap" }}>{exp.period}</span>
+            </div>
+            <p style={{ fontSize: sz(8.8, scale), color: accent, fontWeight: 600, margin: "1px 0" }}>{exp.company}</p>
+            <BulletLines text={exp.desc} color="#334155" fontSize={sz(9.1, scale)} />
+          </div>
+        ))}
       </section>
     ) : null,
     projects: data.projects.length > 0 ? (
-      <section><h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "4px" }}>Projects</h3>
-        {data.projects.map((p, i) => (<div key={i} style={{ marginBottom: "6px", padding: "6px", borderRadius: "3px", background: "#f8f9fa" }}><p style={{ fontWeight: 600, color: tc, margin: 0 }}>{p.name}</p><p style={{ fontSize: "8px", color: accent, margin: "1px 0" }}>{p.tech}</p><p style={{ color: "#555", margin: 0, whiteSpace: "pre-line" }}>{p.desc}</p></div>))}
+      <section>
+        <h3 data-resume-block style={mainHeading}>Technical Projects</h3>
+        {data.projects.map((p, i) => (
+          <div key={i} data-resume-block style={{ marginBottom: "7px", padding: "7px 9px", borderRadius: "4px", background: "#f8fafc", border: "1px solid #e2e8f0" }}>
+            <p style={{ fontWeight: 700, color: tc, margin: 0 }}>{p.name}</p>
+            {p.tech && <p style={{ fontSize: sz(8, scale), color: accent, margin: "1px 0", fontWeight: 500 }}>{p.tech}</p>}
+            <BulletLines text={p.desc} color="#334155" fontSize={sz(8.9, scale)} />
+          </div>
+        ))}
       </section>
     ) : null,
   };
@@ -368,143 +805,289 @@ const SoftwareEngineerResume: FC<ThemeComponentProps> = ({ data, accent, textCol
   const orderedRight = getOrderedSectionKeys(data, ["summary", "experience", "projects"]);
 
   return (
-    <div style={{ background: "#fff", border: `1px solid ${bc}30`, fontSize: "10px", lineHeight: "1.4", overflow: "hidden" }}>
-      <div style={{ padding: "20px", background: `linear-gradient(135deg, ${accent}, ${accent}dd)`, color: "#fff" }}>
-        <h2 style={{ fontSize: "20px", fontWeight: 700, color: "#fff", margin: 0, textShadow: "0 1px 2px rgba(0,0,0,0.3)" }}>{data.name || "Your Name"}</h2>
-        <p style={{ fontSize: "9px", opacity: 0.9, marginTop: "2px" }}>Software Engineer</p>
-        <div style={{ display: "flex", gap: "12px", marginTop: "6px", fontSize: "8px", opacity: 0.8 }}><span>{data.email}</span><span>{data.phone}</span><span>{data.location}</span></div>
-      </div>
-      <div style={{ display: "grid", gridTemplateColumns: "35% 65%", color: tc }}>
-        <div style={{ padding: "16px", background: "#f8f9fa" }}>
-          {orderedLeft.map((k) => leftSections[k] ? <div key={k}>{leftSections[k]}</div> : null)}
-          <HeaderLinks data={data} />
+    <div style={{ background: "#ffffff", fontSize: sz(9.6, scale), lineHeight: 1.45, fontFamily: "'Inter', system-ui, sans-serif" }}>
+      <header data-resume-block style={{ padding: "20px 24px", background: `linear-gradient(135deg, ${accent}, ${accent}dd)`, color: "#ffffff" }}>
+        <h2 style={{ fontSize: sz(20.5, scale), fontWeight: 700, color: "#ffffff", margin: 0 }}>
+          {data.name || "Your Name"}
+        </h2>
+        {data.targetJobTitle && (
+          <p style={{ fontSize: sz(9.5, scale), opacity: 0.92, margin: "2px 0 0", fontWeight: 500 }}>
+            {data.targetJobTitle}
+          </p>
+        )}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", marginTop: "6px", fontSize: sz(8.5, scale), opacity: 0.9 }}>
+          {data.email && <span>{data.email}</span>}
+          {data.phone && <span>{data.phone}</span>}
+          {data.location && <span>{data.location}</span>}
         </div>
-        <div style={{ padding: "16px" }}>
-          {orderedRight.map((k) => rightSections[k] ? <div key={k}>{rightSections[k]}</div> : null)}
+        <HeaderLinks data={data} color="rgba(255,255,255,0.88)" fontSize={sz(8.1, scale)} />
+      </header>
+      <div style={{ display: "grid", gridTemplateColumns: "33% 67%", color: tc, minHeight: "710px" }}>
+        <div style={{ padding: "18px", background: "#f8fafc", borderRight: "1px solid #e2e8f0" }}>
+          {orderedLeft.map((k) => (leftSections[k] ? <div key={k}>{leftSections[k]}</div> : null))}
+        </div>
+        <div style={{ padding: "18px 22px" }}>
+          {orderedRight.map((k) => (rightSections[k] ? <div key={k}>{rightSections[k]}</div> : null))}
         </div>
       </div>
     </div>
   );
 };
 
-/* ─── 6. DATA SCIENTIST ─── */
-const DataScientistResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor }) => {
-  const tc = textColor || "#1a1a1a";
+/* ─── 6. DATA SCIENCE / AI / ML (No fake percentages) ─── */
+const DataScientistResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+  const tc = textColor || "#0f172a";
   const bc = borderColor || accent;
+
+  const heading = (title: string) => (
+    <h3
+      data-resume-block
+      style={{
+        fontSize: sz(9, scale),
+        fontWeight: 700,
+        textTransform: "uppercase",
+        letterSpacing: "1.2px",
+        color: accent,
+        marginBottom: "6px",
+        display: "flex",
+        alignItems: "center",
+        gap: "6px",
+      }}
+    >
+      <span style={{ height: "3px", width: "14px", borderRadius: "2px", background: accent, display: "inline-block" }} />
+      {title}
+    </h3>
+  );
 
   const sections: Record<string, ReactNode> = {
     summary: data.summary ? (
-      <section style={{ marginBottom: "10px" }}><p style={{ color: "#555" }}>{data.summary}</p></section>
-    ) : null,
-    skills: data.skills ? (
-      <section style={{ marginBottom: "10px" }}><h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px", display: "flex", alignItems: "center", gap: "6px" }}><span style={{ height: "3px", width: "12px", borderRadius: "2px", background: accent, display: "inline-block" }} />Analytical Skills</h3>
-        {getSkills(data.skills).map((s, i) => {
-          const pct = 60 + (i % 4) * 10;
-          return (<div key={s} style={{ display: "flex", alignItems: "center", gap: "6px", marginBottom: "3px" }}><span style={{ width: "70px", fontSize: "8px", color: "#555" }}>{s}</span><div style={{ flex: 1, height: "5px", borderRadius: "3px", background: "#eee", overflow: "hidden" }}><div style={{ height: "100%", borderRadius: "3px", width: `${pct}%`, background: accent }} /></div><span style={{ fontSize: "7px", width: "24px", textAlign: "right", color: "#888" }}>{pct}%</span></div>);
-        })}
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        {heading("Research & Technical Summary")}
+        <p style={{ color: "#334155", margin: 0, lineHeight: 1.5 }}>{data.summary}</p>
       </section>
     ) : null,
-    experience: data.experience.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}><h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px", display: "flex", alignItems: "center", gap: "6px" }}><span style={{ height: "3px", width: "12px", borderRadius: "2px", background: accent, display: "inline-block" }} />Experience</h3>
-        {data.experience.map((exp, i) => (<div key={i} style={{ marginBottom: "8px", display: "flex", gap: "8px" }}><div style={{ width: "3px", borderRadius: "2px", background: accent }} /><div><p style={{ fontWeight: 700, color: tc, margin: 0 }}>{exp.role} <span style={{ color: "#888" }}>@ {exp.company}</span></p><p style={{ fontSize: "8px", color: "#888", margin: "2px 0" }}>{exp.period}</p><p style={{ color: "#555", margin: 0, whiteSpace: "pre-line" }}>{exp.desc}</p></div></div>))}
-      </section>
-    ) : null,
-    education: data.education.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}><h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>Education</h3>{data.education.map((edu, i) => (<p key={i} style={{ color: "#555", margin: "2px 0" }}><span style={{ fontWeight: 600, color: tc }}>{edu.degree}</span><br />{edu.school} · {edu.year}</p>))}</section>
-    ) : null,
-    projects: data.projects.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}><h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>Projects</h3>{data.projects.map((p, i) => (<div key={i} style={{ marginBottom: "4px" }}><p style={{ fontWeight: 600, color: tc, margin: 0 }}>{p.name}</p><p style={{ fontSize: "8px", color: "#888", margin: "1px 0" }}>{p.tech}</p></div>))}</section>
-    ) : null,
-    certifications: data.certifications && data.certifications.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}><h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>Certifications</h3>{data.certifications.map((c, i) => (<p key={i} style={{ fontSize: "8px", color: "#666", margin: "1px 0" }}>• {c.name}</p>))}</section>
-    ) : null,
-    languages: data.languages && data.languages.length > 0 ? (
-      <section><h3 style={{ fontSize: "8px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>Languages</h3><p style={{ fontSize: "8px", color: "#666" }}>{data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}</p></section>
-    ) : null,
-  };
-
-  const orderedKeys = getOrderedSectionKeys(data, ["summary", "skills", "experience", "education", "projects", "certifications", "languages"]);
-
-  return (
-    <div style={{ background: "#fff", border: `1px solid ${bc}30`, fontSize: "10px", lineHeight: "1.4", overflow: "hidden" }}>
-      <div style={{ display: "flex" }}>
-        <div style={{ width: "6px", background: `linear-gradient(180deg, ${accent}, ${accent}60)` }} />
-        <div style={{ flex: 1 }}>
-          <header style={{ padding: "16px 20px 10px", borderBottom: `1px solid ${bc}30` }}>
-            <h2 style={{ fontSize: "18px", fontWeight: 700, color: tc, margin: 0 }}>{data.name || "Your Name"}</h2>
-            <p style={{ fontSize: "9px", fontWeight: 500, color: accent, margin: "2px 0" }}>Data Scientist</p>
-            <div style={{ display: "flex", gap: "12px", fontSize: "8px", color: "#888", marginTop: "2px" }}><span>{data.email}</span><span>{data.phone}</span><span>{data.location}</span></div>
-          </header>
-          <div style={{ padding: "16px 20px", color: tc }}>
-            {orderedKeys.map((key) => sections[key] ? <div key={key}>{sections[key]}</div> : null)}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-/* ─── 7. MARKETING & SALES ─── */
-const MarketingSalesResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor }) => {
-  const tc = textColor || "#1e1e24";
-  const bc = borderColor || accent;
-
-  const sections: Record<string, ReactNode> = {
     skills: data.skills ? (
-      <section style={{ marginBottom: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>Core Competencies & Growth Toolkit</h3>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        {heading("Technical & Modeling Stack")}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "5px" }}>
           {getSkills(data.skills).map((s) => (
-            <span key={s} style={{ fontSize: "8px", fontWeight: 600, padding: "3px 8px", borderRadius: "12px", background: `${accent}15`, color: accent, border: `1px solid ${accent}40` }}>{s}</span>
+            <span
+              key={s}
+              style={{
+                fontSize: sz(8.3, scale),
+                padding: "2px 7px",
+                borderRadius: "4px",
+                background: `${accent}10`,
+                border: `1px solid ${accent}30`,
+                color: tc,
+                fontWeight: 500,
+              }}
+            >
+              {s}
+            </span>
           ))}
         </div>
       </section>
     ) : null,
     experience: data.experience.length > 0 ? (
-      <section style={{ marginBottom: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>Professional Experience & Campaign Impact</h3>
+      <section style={{ marginBottom: "11px" }}>
+        {heading("Experience")}
         {data.experience.map((exp, i) => (
-          <div key={i} style={{ marginBottom: "10px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-              <p style={{ fontWeight: 700, fontSize: "10.5px", color: tc, margin: 0 }}>{exp.role}</p>
-              <span style={{ fontSize: "8.5px", color: "#666", fontWeight: 500 }}>{exp.period}</span>
+          <div key={i} data-resume-block style={{ marginBottom: "9px", display: "flex", gap: "8px" }}>
+            <div style={{ width: "3px", borderRadius: "2px", background: accent, flexShrink: 0 }} />
+            <div style={{ flex: 1 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+                <p style={{ fontWeight: 700, color: tc, margin: 0 }}>
+                  {exp.role} <span style={{ color: "#64748b", fontWeight: 500 }}>· {exp.company}</span>
+                </p>
+                <span style={{ fontSize: sz(8.2, scale), color: "#64748b", whiteSpace: "nowrap" }}>{exp.period}</span>
+              </div>
+              <BulletLines text={exp.desc} color="#334155" fontSize={sz(9.2, scale)} />
             </div>
-            <p style={{ fontSize: "9px", fontWeight: 600, color: accent, margin: "1px 0" }}>{exp.company}</p>
-            <p style={{ color: "#444", fontSize: "9.5px", marginTop: "2px", whiteSpace: "pre-line" }}>{exp.desc}</p>
           </div>
         ))}
       </section>
     ) : null,
     projects: data.projects.length > 0 ? (
-      <section style={{ marginBottom: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "6px" }}>Key Campaigns & Strategic Initiatives</h3>
+      <section style={{ marginBottom: "11px" }}>
+        {heading("ML Systems & Publications")}
+        {data.projects.map((p, i) => (
+          <div key={i} data-resume-block style={{ marginBottom: "6px" }}>
+            <p style={{ fontWeight: 700, color: tc, margin: 0 }}>
+              {p.name} {p.tech ? <span style={{ fontSize: sz(8.2, scale), color: accent, fontWeight: 500 }}>({p.tech})</span> : null}
+            </p>
+            <BulletLines text={p.desc} color="#334155" fontSize={sz(9.1, scale)} />
+          </div>
+        ))}
+      </section>
+    ) : null,
+    education: data.education.length > 0 ? (
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        {heading("Education")}
+        {data.education.map((edu, i) => (
+          <div key={i} style={{ display: "flex", justifyContent: "space-between", margin: "3px 0" }}>
+            <span style={{ color: "#334155" }}>
+              <strong style={{ color: tc }}>{edu.degree}</strong> — {edu.school}
+            </span>
+            <span style={{ fontSize: sz(8.3, scale), color: "#64748b" }}>{edu.year}</span>
+          </div>
+        ))}
+      </section>
+    ) : null,
+    certifications: data.certifications && data.certifications.length > 0 ? (
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        {heading("Certifications")}
+        {data.certifications.map((c, i) => (
+          <p key={i} style={{ fontSize: sz(8.8, scale), color: "#334155", margin: "2px 0" }}>
+            <strong style={{ color: tc }}>{c.name}</strong> — {c.issuer} {c.year ? `(${c.year})` : ""}
+          </p>
+        ))}
+      </section>
+    ) : null,
+    languages: data.languages && data.languages.length > 0 ? (
+      <section data-resume-block>
+        {heading("Languages")}
+        <p style={{ fontSize: sz(8.8, scale), color: "#334155", margin: 0 }}>
+          {data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}
+        </p>
+      </section>
+    ) : null,
+  };
+
+  const orderedKeys = getOrderedSectionKeys(data, [
+    "summary",
+    "skills",
+    "experience",
+    "projects",
+    "education",
+    "certifications",
+    "languages",
+  ]);
+
+  return (
+    <div style={{ background: "#ffffff", fontSize: sz(9.7, scale), lineHeight: 1.45, fontFamily: "'Inter', system-ui, sans-serif" }}>
+      <div style={{ display: "flex" }}>
+        <div style={{ width: "6px", background: `linear-gradient(180deg, ${accent}, ${accent}65)`, flexShrink: 0 }} />
+        <div style={{ flex: 1 }}>
+          <header data-resume-block style={{ padding: "20px 24px 12px", borderBottom: `1px solid ${bc}30` }}>
+            <h2 style={{ fontSize: sz(20, scale), fontWeight: 700, color: tc, margin: 0 }}>{data.name || "Your Name"}</h2>
+            {data.targetJobTitle && (
+              <p style={{ fontSize: sz(9.8, scale), fontWeight: 600, color: accent, margin: "2px 0 0" }}>
+                {data.targetJobTitle}
+              </p>
+            )}
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", fontSize: sz(8.5, scale), color: "#475569", marginTop: "4px" }}>
+              {data.email && <span>{data.email}</span>}
+              {data.phone && <span>{data.phone}</span>}
+              {data.location && <span>{data.location}</span>}
+            </div>
+            <HeaderLinks data={data} color="#475569" fontSize={sz(8.2, scale)} />
+          </header>
+          <div style={{ padding: "18px 24px", color: tc }}>
+            {orderedKeys.map((key) => (sections[key] ? <div key={key}>{sections[key]}</div> : null))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ─── 7. MARKETING & GROWTH ─── */
+const MarketingSalesResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+  const tc = textColor || "#18181b";
+  const bc = borderColor || accent;
+
+  const heading: React.CSSProperties = {
+    fontSize: sz(9.2, scale),
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "1.1px",
+    color: accent,
+    marginBottom: "6px",
+  };
+
+  const sections: Record<string, ReactNode> = {
+    skills: data.skills ? (
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={heading}>Core Competencies & Growth Stack</h3>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
+          {getSkills(data.skills).map((s) => (
+            <span
+              key={s}
+              style={{
+                fontSize: sz(8.2, scale),
+                fontWeight: 600,
+                padding: "2px 8px",
+                borderRadius: "10px",
+                background: `${accent}12`,
+                color: accent,
+                border: `1px solid ${accent}35`,
+              }}
+            >
+              {s}
+            </span>
+          ))}
+        </div>
+      </section>
+    ) : null,
+    experience: data.experience.length > 0 ? (
+      <section style={{ marginBottom: "11px" }}>
+        <h3 data-resume-block style={heading}>Professional Experience & Revenue Impact</h3>
+        {data.experience.map((exp, i) => (
+          <div key={i} data-resume-block style={{ marginBottom: "9px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+              <p style={{ fontWeight: 700, fontSize: sz(10.3, scale), color: tc, margin: 0 }}>{exp.role}</p>
+              <span style={{ fontSize: sz(8.4, scale), color: "#64748b", fontWeight: 500, whiteSpace: "nowrap" }}>{exp.period}</span>
+            </div>
+            <p style={{ fontSize: sz(9, scale), fontWeight: 600, color: accent, margin: "1px 0" }}>{exp.company}</p>
+            <BulletLines text={exp.desc} color="#334155" fontSize={sz(9.3, scale)} />
+          </div>
+        ))}
+      </section>
+    ) : null,
+    projects: data.projects.length > 0 ? (
+      <section style={{ marginBottom: "11px" }}>
+        <h3 data-resume-block style={heading}>Key Campaigns & Strategic Initiatives</h3>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "8px" }}>
           {data.projects.map((p, i) => (
-            <div key={i} style={{ padding: "8px", borderRadius: "6px", background: "#f9fafb", border: `1px solid ${bc}25` }}>
-              <p style={{ fontWeight: 700, fontSize: "9.5px", color: tc, margin: 0 }}>{p.name}</p>
-              <p style={{ fontSize: "8px", color: accent, fontWeight: 500, margin: "2px 0" }}>{p.tech}</p>
-              <p style={{ fontSize: "8.5px", color: "#555", margin: 0 }}>{p.desc}</p>
+            <div key={i} data-resume-block style={{ padding: "8px", borderRadius: "6px", background: "#f8fafc", border: `1px solid ${bc}25` }}>
+              <p style={{ fontWeight: 700, fontSize: sz(9.4, scale), color: tc, margin: 0 }}>{p.name}</p>
+              {p.tech && <p style={{ fontSize: sz(8, scale), color: accent, fontWeight: 500, margin: "2px 0" }}>{p.tech}</p>}
+              <BulletLines text={p.desc} color="#475569" fontSize={sz(8.6, scale)} />
             </div>
           ))}
         </div>
       </section>
     ) : null,
     education: data.education.length > 0 ? (
-      <section style={{ marginBottom: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "4px" }}>Education</h3>
-        {data.education.map((edu, i) => (<div key={i} style={{ marginBottom: "4px", fontSize: "9px" }}><p style={{ fontWeight: 600, color: tc, margin: 0 }}>{edu.degree}</p><p style={{ color: "#666", margin: "1px 0", fontSize: "8.5px" }}>{edu.school} · {edu.year}</p></div>))}
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={heading}>Education</h3>
+        {data.education.map((edu, i) => (
+          <div key={i} style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px", fontSize: sz(9.2, scale) }}>
+            <span>
+              <strong style={{ color: tc }}>{edu.degree}</strong> — {edu.school}
+            </span>
+            <span style={{ color: "#64748b", fontSize: sz(8.5, scale) }}>{edu.year}</span>
+          </div>
+        ))}
       </section>
     ) : null,
     certifications: data.certifications && data.certifications.length > 0 ? (
-      <section style={{ marginBottom: "12px" }}>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "4px" }}>Certifications</h3>
-        {data.certifications.map((c, i) => (<p key={i} style={{ fontSize: "8.5px", color: "#555", margin: "2px 0" }}><strong>{c.name}</strong> — {c.issuer}</p>))}
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={heading}>Certifications</h3>
+        {data.certifications.map((c, i) => (
+          <p key={i} style={{ fontSize: sz(8.8, scale), color: "#334155", margin: "2px 0" }}>
+            <strong>{c.name}</strong> — {c.issuer} {c.year ? `(${c.year})` : ""}
+          </p>
+        ))}
       </section>
     ) : null,
     languages: data.languages && data.languages.length > 0 ? (
-      <section>
-        <h3 style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, marginBottom: "4px" }}>Languages</h3>
-        <p style={{ fontSize: "8.5px", color: "#555" }}>{data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}</p>
+      <section data-resume-block>
+        <h3 style={heading}>Languages</h3>
+        <p style={{ fontSize: sz(8.8, scale), color: "#334155", margin: 0 }}>
+          {data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}
+        </p>
       </section>
     ) : null,
   };
@@ -512,71 +1095,88 @@ const MarketingSalesResume: FC<ThemeComponentProps> = ({ data, accent, textColor
   const orderedKeys = getOrderedSectionKeys(data, ["skills", "experience", "projects", "education", "certifications", "languages"]);
 
   return (
-    <div style={{ background: "#ffffff", border: `1px solid ${bc}30`, fontSize: "10px", lineHeight: "1.45" }}>
-      <header style={{ background: `linear-gradient(135deg, ${accent}12, #ffffff)`, borderBottom: `2px solid ${accent}`, padding: "20px 24px" }}>
+    <div style={{ background: "#ffffff", fontSize: sz(9.8, scale), lineHeight: 1.45, fontFamily: "'Inter', system-ui, sans-serif" }}>
+      <header data-resume-block style={{ background: `linear-gradient(135deg, ${accent}10, #ffffff)`, borderBottom: `2.5px solid ${accent}`, padding: "20px 24px" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "8px" }}>
           <div>
-            <h2 style={{ fontSize: "22px", fontWeight: 800, color: accent, margin: 0, letterSpacing: "-0.5px" }}>{data.name || "Your Name"}</h2>
-            <p style={{ fontSize: "11px", fontWeight: 600, color: tc, marginTop: "2px" }}>Marketing & Revenue Growth Specialist</p>
+            <h2 style={{ fontSize: sz(21.5, scale), fontWeight: 800, color: accent, margin: 0, letterSpacing: "-0.4px" }}>
+              {data.name || "Your Name"}
+            </h2>
+            {data.targetJobTitle && (
+              <p style={{ fontSize: sz(10, scale), fontWeight: 600, color: tc, marginTop: "2px" }}>{data.targetJobTitle}</p>
+            )}
           </div>
-          <div style={{ textAlign: "right", fontSize: "9px", color: "#555" }}>
+          <div style={{ textAlign: "right", fontSize: sz(8.8, scale), color: "#475569" }}>
             <p style={{ margin: "1px 0" }}>{[data.email, data.phone].filter(Boolean).join(" • ")}</p>
             <p style={{ margin: "1px 0" }}>{data.location}</p>
-            <HeaderLinks data={data} color={accent} />
+            <HeaderLinks data={data} color={accent} align="right" fontSize={sz(8.2, scale)} />
           </div>
         </div>
         {isSectionVisible(data, "summary") && data.summary && (
-          <p style={{ marginTop: "10px", fontSize: "9.5px", color: "#444", borderLeft: `3px solid ${accent}`, paddingLeft: "10px", fontStyle: "italic" }}>
+          <p style={{ marginTop: "10px", fontSize: sz(9.5, scale), color: "#334155", borderLeft: `3px solid ${accent}`, paddingLeft: "10px" }}>
             {data.summary}
           </p>
         )}
       </header>
       <div style={{ padding: "18px 24px", color: tc }}>
-        {orderedKeys.map((key) => sections[key] ? <div key={key}>{sections[key]}</div> : null)}
+        {orderedKeys.map((key) => (sections[key] ? <div key={key}>{sections[key]}</div> : null))}
       </div>
     </div>
   );
 };
 
-/* ─── 8. FINANCE & ACCOUNTING ─── */
-const FinanceAccountingResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor }) => {
+/* ─── 8. FINANCE & ACCOUNTING (Traditional Corporate) ─── */
+const FinanceAccountingResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
   const tc = textColor || "#0f172a";
   const bc = borderColor || "#334155";
 
+  const heading: React.CSSProperties = {
+    fontSize: sz(9.5, scale),
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "0.8px",
+    borderBottom: `1px solid ${bc}`,
+    paddingBottom: "2px",
+    marginBottom: "5px",
+    color: bc,
+  };
+
   const sections: Record<string, ReactNode> = {
     summary: data.summary ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", borderBottom: `1px solid ${bc}`, paddingBottom: "2px", marginBottom: "4px", color: bc }}>Executive Profile</h3>
-        <p style={{ color: "#1f2937", textAlign: "justify" }}>{data.summary}</p>
+      <section data-resume-block style={{ marginBottom: "10px" }}>
+        <h3 style={heading}>Executive Profile</h3>
+        <p style={{ color: "#1f2937", margin: 0, lineHeight: 1.48 }}>{data.summary}</p>
       </section>
     ) : null,
     skills: data.skills ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", borderBottom: `1px solid ${bc}`, paddingBottom: "2px", marginBottom: "4px", color: bc }}>Areas of Financial Expertise</h3>
-        <p style={{ color: "#1f2937" }}>{data.skills}</p>
+      <section data-resume-block style={{ marginBottom: "10px" }}>
+        <h3 style={heading}>Core Competencies</h3>
+        <p style={{ color: "#1f2937", margin: 0 }}>{data.skills}</p>
       </section>
     ) : null,
     experience: data.experience.length > 0 ? (
       <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", borderBottom: `1px solid ${bc}`, paddingBottom: "2px", marginBottom: "4px", color: bc }}>Professional Financial Experience</h3>
+        <h3 data-resume-block style={heading}>Professional Experience</h3>
         {data.experience.map((exp, i) => (
-          <div key={i} style={{ marginBottom: "8px" }}>
+          <div key={i} data-resume-block style={{ marginBottom: "8px" }}>
             <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700, color: tc }}>
               <span>{exp.company}</span>
-              <span style={{ fontStyle: "italic", fontWeight: 400 }}>{exp.period}</span>
+              <span style={{ fontStyle: "italic", fontWeight: 400, fontSize: sz(8.8, scale) }}>{exp.period}</span>
             </div>
-            <div style={{ fontStyle: "italic", color: "#334155", marginBottom: "2px" }}>{exp.role}</div>
-            <p style={{ color: "#374151", margin: 0, whiteSpace: "pre-line" }}>{exp.desc}</p>
+            <div style={{ fontStyle: "italic", color: accent, fontWeight: 600, marginBottom: "2px" }}>{exp.role}</div>
+            <BulletLines text={exp.desc} color="#374151" fontSize={sz(9.2, scale)} />
           </div>
         ))}
       </section>
     ) : null,
     education: data.education.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", borderBottom: `1px solid ${bc}`, paddingBottom: "2px", marginBottom: "4px", color: bc }}>Education & Credentials</h3>
+      <section data-resume-block style={{ marginBottom: "10px" }}>
+        <h3 style={heading}>Education & Credentials</h3>
         {data.education.map((edu, i) => (
           <div key={i} style={{ display: "flex", justifyContent: "space-between", margin: "2px 0" }}>
-            <span style={{ fontWeight: 600 }}>{edu.school} — {edu.degree}</span>
+            <span>
+              <strong style={{ color: tc }}>{edu.school}</strong> — {edu.degree}
+            </span>
             <span>{edu.year}</span>
           </div>
         ))}
@@ -584,13 +1184,20 @@ const FinanceAccountingResume: FC<ThemeComponentProps> = ({ data, accent, textCo
     ) : null,
     projects: data.projects.length > 0 ? (
       <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", borderBottom: `1px solid ${bc}`, paddingBottom: "2px", marginBottom: "4px", color: bc }}>Financial Audits & Projects</h3>
-        {data.projects.map((p, i) => (<p key={i} style={{ margin: "2px 0" }}><strong>{p.name}:</strong> {p.desc}</p>))}
+        <h3 data-resume-block style={heading}>Selected Audits & Projects</h3>
+        {data.projects.map((p, i) => (
+          <div key={i} data-resume-block style={{ marginBottom: "5px" }}>
+            <p style={{ margin: 0, fontWeight: 700, color: tc }}>
+              {p.name} {p.tech ? <span style={{ fontWeight: 400, color: "#4b5563" }}>({p.tech})</span> : null}
+            </p>
+            <BulletLines text={p.desc} color="#374151" fontSize={sz(9.1, scale)} />
+          </div>
+        ))}
       </section>
     ) : null,
     certifications: data.certifications && data.certifications.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", borderBottom: `1px solid ${bc}`, paddingBottom: "2px", marginBottom: "4px", color: bc }}>Professional Certifications & Licenses</h3>
+      <section data-resume-block style={{ marginBottom: "10px" }}>
+        <h3 style={heading}>Certifications & Licenses</h3>
         {data.certifications.map((c, i) => (
           <p key={i} style={{ margin: "2px 0", color: "#1f2937" }}>
             <strong>{c.name}</strong> — {c.issuer} {c.year ? `(${c.year})` : ""}
@@ -599,9 +1206,11 @@ const FinanceAccountingResume: FC<ThemeComponentProps> = ({ data, accent, textCo
       </section>
     ) : null,
     languages: data.languages && data.languages.length > 0 ? (
-      <section>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", borderBottom: `1px solid ${bc}`, paddingBottom: "2px", marginBottom: "4px", color: bc }}>Languages</h3>
-        <p style={{ margin: "2px 0", color: "#1f2937" }}>{data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}</p>
+      <section data-resume-block>
+        <h3 style={heading}>Languages</h3>
+        <p style={{ margin: "2px 0", color: "#1f2937" }}>
+          {data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}
+        </p>
       </section>
     ) : null,
   };
@@ -609,178 +1218,253 @@ const FinanceAccountingResume: FC<ThemeComponentProps> = ({ data, accent, textCo
   const orderedKeys = getOrderedSectionKeys(data, ["summary", "skills", "experience", "education", "projects", "certifications", "languages"]);
 
   return (
-    <div style={{ background: "#ffffff", border: `2px solid ${bc}`, padding: "24px", fontSize: "9.5px", lineHeight: "1.4", fontFamily: "'Times New Roman', Georgia, serif" }}>
-      <header style={{ textAlign: "center", borderBottom: `2px solid ${bc}`, paddingBottom: "12px", marginBottom: "12px" }}>
-        <h2 style={{ fontSize: "20px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: tc, margin: 0 }}>{data.name || "Your Name"}</h2>
-        <p style={{ fontSize: "9px", color: "#333", marginTop: "4px" }}>{[data.email, data.phone, data.location].filter(Boolean).join("  |  ")}</p>
-        <HeaderLinks data={data} color="#475569" />
+    <div style={{ background: "#ffffff", padding: "26px 28px", fontSize: sz(9.6, scale), lineHeight: 1.44, fontFamily: "'Times New Roman', Georgia, serif" }}>
+      <header data-resume-block style={{ textAlign: "center", borderBottom: `2px solid ${bc}`, paddingBottom: "10px", marginBottom: "12px" }}>
+        <h2 style={{ fontSize: sz(20, scale), fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: tc, margin: 0 }}>
+          {data.name || "Your Name"}
+        </h2>
+        {data.targetJobTitle && (
+          <p style={{ fontSize: sz(9.8, scale), fontWeight: 600, color: accent, margin: "2px 0 0" }}>
+            {data.targetJobTitle}
+          </p>
+        )}
+        <p style={{ fontSize: sz(9, scale), color: "#334155", margin: "4px 0 0" }}>
+          {[data.email, data.phone, data.location].filter(Boolean).join("  |  ")}
+        </p>
+        <HeaderLinks data={data} color="#475569" align="center" fontSize={sz(8.3, scale)} />
       </header>
-      {orderedKeys.map((key) => sections[key] ? <div key={key}>{sections[key]}</div> : null)}
+      {orderedKeys.map((key) => (sections[key] ? <div key={key}>{sections[key]}</div> : null))}
     </div>
   );
 };
 
-/* ─── 9. CREATIVE & DESIGN ─── */
-const CreativeDesignResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor }) => {
+/* ─── 9. CREATIVE & PRODUCT DESIGN ─── */
+const CreativeDesignResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
   const tc = textColor || "#18181b";
   const bc = borderColor || accent;
 
+  const heading: React.CSSProperties = {
+    fontSize: sz(8.5, scale),
+    fontWeight: 800,
+    textTransform: "uppercase",
+    letterSpacing: "1.4px",
+    color: accent,
+    marginBottom: "6px",
+  };
+
   const leftSections: Record<string, ReactNode> = {
     skills: data.skills ? (
-      <section style={{ marginBottom: "14px" }}>
-        <h3 style={{ fontSize: "8px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "1.5px", color: accent, marginBottom: "6px" }}>Skills & Tools</h3>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: "3px" }}>
+      <section data-resume-block style={{ marginBottom: "14px" }}>
+        <h3 style={heading}>Skills & Tools</h3>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}>
           {getSkills(data.skills).map((s) => (
-            <span key={s} style={{ fontSize: "8px", padding: "3px 6px", borderRadius: "4px", background: "#ffffff", border: `1px solid ${bc}40`, color: tc, fontWeight: 500 }}>{s}</span>
+            <span
+              key={s}
+              style={{
+                fontSize: sz(8.1, scale),
+                padding: "2px 6px",
+                borderRadius: "4px",
+                background: "#ffffff",
+                border: `1px solid ${bc}35`,
+                color: tc,
+                fontWeight: 500,
+              }}
+            >
+              {s}
+            </span>
           ))}
         </div>
       </section>
     ) : null,
     education: data.education.length > 0 ? (
-      <section style={{ marginBottom: "14px" }}>
-        <h3 style={{ fontSize: "8px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "1.5px", color: accent, marginBottom: "6px" }}>Studies</h3>
+      <section data-resume-block style={{ marginBottom: "14px" }}>
+        <h3 style={heading}>Education</h3>
         {data.education.map((edu, i) => (
-          <div key={i} style={{ marginBottom: "6px", fontSize: "8.5px" }}>
+          <div key={i} style={{ marginBottom: "6px", fontSize: sz(8.6, scale) }}>
             <p style={{ fontWeight: 700, color: tc, margin: 0 }}>{edu.degree}</p>
-            <p style={{ color: "#71717a", margin: "1px 0" }}>{edu.school} · {edu.year}</p>
+            <p style={{ color: "#52525b", margin: "1px 0" }}>
+              {edu.school} · {edu.year}
+            </p>
           </div>
         ))}
       </section>
     ) : null,
+    certifications: data.certifications && data.certifications.length > 0 ? (
+      <section data-resume-block style={{ marginBottom: "14px" }}>
+        <h3 style={heading}>Certifications</h3>
+        {data.certifications.map((c, i) => (
+          <p key={i} style={{ fontSize: sz(8.4, scale), color: "#52525b", margin: "2px 0" }}>
+            <strong>{c.name}</strong> ({c.issuer})
+          </p>
+        ))}
+      </section>
+    ) : null,
     languages: data.languages && data.languages.length > 0 ? (
-      <section style={{ marginBottom: "14px" }}>
-        <h3 style={{ fontSize: "8px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "1.5px", color: accent, marginBottom: "6px" }}>Languages</h3>
-        {data.languages.map((l, i) => (<p key={i} style={{ fontSize: "8.5px", color: "#52525b", margin: "2px 0" }}><strong>{l.language}</strong> — {l.proficiency}</p>))}
+      <section data-resume-block style={{ marginBottom: "14px" }}>
+        <h3 style={heading}>Languages</h3>
+        {data.languages.map((l, i) => (
+          <p key={i} style={{ fontSize: sz(8.5, scale), color: "#52525b", margin: "2px 0" }}>
+            <strong>{l.language}</strong> — {l.proficiency}
+          </p>
+        ))}
       </section>
     ) : null,
   };
 
   const rightSections: Record<string, ReactNode> = {
     summary: data.summary ? (
-      <section style={{ marginBottom: "14px", background: "#ffffff", padding: "10px 12px", borderRadius: "6px", border: "1px solid #e4e4e7" }}>
-        <p style={{ color: "#3f3f46", fontSize: "9.5px", margin: 0 }}>{data.summary}</p>
+      <section data-resume-block style={{ marginBottom: "13px", background: "#ffffff", padding: "10px 12px", borderRadius: "6px", border: "1px solid #e4e4e7" }}>
+        <p style={{ color: "#3f3f46", fontSize: sz(9.4, scale), margin: 0, lineHeight: 1.5 }}>{data.summary}</p>
       </section>
     ) : null,
     experience: data.experience.length > 0 ? (
-      <section style={{ marginBottom: "14px" }}>
-        <h3 style={{ fontSize: "8px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "1.5px", color: accent, marginBottom: "8px" }}>Selected Experience</h3>
+      <section style={{ marginBottom: "13px" }}>
+        <h3 data-resume-block style={heading}>Experience</h3>
         {data.experience.map((exp, i) => (
-          <div key={i} style={{ marginBottom: "10px", paddingLeft: "10px", borderLeft: `2px solid ${accent}` }}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}>
+          <div key={i} data-resume-block style={{ marginBottom: "10px", paddingLeft: "10px", borderLeft: `2px solid ${accent}` }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: "8px" }}>
               <p style={{ fontWeight: 700, color: tc, margin: 0 }}>{exp.role}</p>
-              <span style={{ fontSize: "8px", color: "#a1a1aa" }}>{exp.period}</span>
+              <span style={{ fontSize: sz(8.2, scale), color: "#71717a", whiteSpace: "nowrap" }}>{exp.period}</span>
             </div>
-            <p style={{ fontSize: "8.5px", color: accent, fontWeight: 600, margin: "1px 0" }}>{exp.company}</p>
-            <p style={{ color: "#52525b", fontSize: "9px", marginTop: "2px", whiteSpace: "pre-line" }}>{exp.desc}</p>
+            <p style={{ fontSize: sz(8.8, scale), color: accent, fontWeight: 600, margin: "1px 0" }}>{exp.company}</p>
+            <BulletLines text={exp.desc} color="#3f3f46" fontSize={sz(9, scale)} />
           </div>
         ))}
       </section>
     ) : null,
     projects: data.projects.length > 0 ? (
-      <section style={{ marginBottom: "14px" }}>
-        <h3 style={{ fontSize: "8px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "1.5px", color: accent, marginBottom: "8px" }}>Creative Portfolio Works</h3>
+      <section style={{ marginBottom: "13px" }}>
+        <h3 data-resume-block style={heading}>Selected Projects</h3>
         {data.projects.map((p, i) => (
-          <div key={i} style={{ marginBottom: "6px", background: "#ffffff", padding: "8px", borderRadius: "6px", border: "1px solid #e4e4e7" }}>
+          <div key={i} data-resume-block style={{ marginBottom: "7px", background: "#ffffff", padding: "8px 10px", borderRadius: "6px", border: "1px solid #e4e4e7" }}>
             <p style={{ fontWeight: 700, color: tc, margin: 0 }}>{p.name}</p>
-            <p style={{ fontSize: "8px", color: accent, margin: "1px 0" }}>{p.tech}</p>
-            <p style={{ color: "#52525b", fontSize: "8.5px", margin: 0 }}>{p.desc}</p>
+            {p.tech && <p style={{ fontSize: sz(8, scale), color: accent, margin: "1px 0" }}>{p.tech}</p>}
+            <BulletLines text={p.desc} color="#3f3f46" fontSize={sz(8.8, scale)} />
           </div>
         ))}
       </section>
     ) : null,
-    certifications: data.certifications && data.certifications.length > 0 ? (
-      <section>
-        <h3 style={{ fontSize: "8px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "1.5px", color: accent, marginBottom: "8px" }}>Certifications</h3>
-        {data.certifications.map((c, i) => (<p key={i} style={{ fontSize: "8.5px", color: "#52525b", margin: "2px 0" }}>• {c.name} ({c.issuer})</p>))}
-      </section>
-    ) : null,
   };
 
-  const orderedLeft = getOrderedSectionKeys(data, ["skills", "education", "languages"]);
-  const orderedRight = getOrderedSectionKeys(data, ["summary", "experience", "projects", "certifications"]);
+  const orderedLeft = getOrderedSectionKeys(data, ["skills", "education", "certifications", "languages"]);
+  const orderedRight = getOrderedSectionKeys(data, ["summary", "experience", "projects"]);
 
   return (
-    <div style={{ background: "#fafafa", border: `1px solid ${bc}40`, fontSize: "10px", lineHeight: "1.4" }}>
-      <div style={{ padding: "24px", background: "#ffffff", borderBottom: `4px solid ${accent}` }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap" }}>
+    <div style={{ background: "#fafafa", fontSize: sz(9.7, scale), lineHeight: 1.45, fontFamily: "'Inter', system-ui, sans-serif" }}>
+      <header data-resume-block style={{ padding: "22px 24px", background: "#ffffff", borderBottom: `4px solid ${accent}` }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", flexWrap: "wrap", gap: "8px" }}>
           <div>
-            <span style={{ fontSize: "8px", fontWeight: 800, textTransform: "uppercase", letterSpacing: "2px", color: accent }}>PORTFOLIO RESUME</span>
-            <h2 style={{ fontSize: "24px", fontWeight: 900, color: tc, margin: "2px 0 0", letterSpacing: "-0.5px" }}>{data.name || "Your Name"}</h2>
+            {data.targetJobTitle && (
+              <span style={{ fontSize: sz(8.2, scale), fontWeight: 800, textTransform: "uppercase", letterSpacing: "1.8px", color: accent }}>
+                {data.targetJobTitle}
+              </span>
+            )}
+            <h2 style={{ fontSize: sz(23, scale), fontWeight: 800, color: tc, margin: "2px 0 0", letterSpacing: "-0.4px" }}>
+              {data.name || "Your Name"}
+            </h2>
           </div>
-          <div style={{ textAlign: "right", fontSize: "8.5px", color: "#71717a" }}>
+          <div style={{ textAlign: "right", fontSize: sz(8.6, scale), color: "#52525b" }}>
             <p style={{ margin: "1px 0" }}>{[data.email, data.phone].filter(Boolean).join(" · ")}</p>
             <p style={{ margin: "1px 0" }}>{data.location}</p>
-            <HeaderLinks data={data} color={accent} />
+            <HeaderLinks data={data} color={accent} align="right" fontSize={sz(8.2, scale)} />
           </div>
         </div>
-      </div>
-      <div style={{ padding: "20px", display: "grid", gridTemplateColumns: "32% 68%", gap: "16px" }}>
-        <div>{orderedLeft.map((k) => leftSections[k] ? <div key={k}>{leftSections[k]}</div> : null)}</div>
-        <div>{orderedRight.map((k) => rightSections[k] ? <div key={k}>{rightSections[k]}</div> : null)}</div>
+      </header>
+      <div style={{ padding: "20px 22px", display: "grid", gridTemplateColumns: "32% 68%", gap: "18px" }}>
+        <div>{orderedLeft.map((k) => (leftSections[k] ? <div key={k}>{leftSections[k]}</div> : null))}</div>
+        <div>{orderedRight.map((k) => (rightSections[k] ? <div key={k}>{rightSections[k]}</div> : null))}</div>
       </div>
     </div>
   );
 };
 
-/* ─── 10. ACADEMIC & RESEARCH ─── */
-const AcademicResearchResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor }) => {
+/* ─── 10. ACADEMIC & RESEARCH CV ─── */
+const AcademicResearchResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
   const tc = textColor || "#111827";
   const bc = borderColor || accent;
 
+  const heading: React.CSSProperties = {
+    fontSize: sz(9.5, scale),
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: "1px",
+    color: accent,
+    borderBottom: `1px solid ${bc}40`,
+    paddingBottom: "2px",
+    marginBottom: "5px",
+  };
+
   const sections: Record<string, ReactNode> = {
     summary: data.summary ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, borderBottom: `1px solid ${bc}40`, paddingBottom: "2px", marginBottom: "4px" }}>Research Interests & Academic Summary</h3>
-        <p style={{ color: "#374151", textAlign: "justify" }}>{data.summary}</p>
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={heading}>Research Interests & Academic Summary</h3>
+        <p style={{ color: "#374151", margin: 0, lineHeight: 1.5 }}>{data.summary}</p>
       </section>
     ) : null,
     education: data.education.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, borderBottom: `1px solid ${bc}40`, paddingBottom: "2px", marginBottom: "4px" }}>Education & Academic Qualifications</h3>
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={heading}>Education & Academic Qualifications</h3>
         {data.education.map((edu, i) => (
-          <div key={i} style={{ marginBottom: "4px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ fontWeight: 700, color: tc }}>{edu.degree}</span><span style={{ color: "#6b7280" }}>{edu.year}</span></div>
+          <div key={i} style={{ marginBottom: "5px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 700, color: tc }}>{edu.degree}</span>
+              <span style={{ color: "#6b7280", fontSize: sz(8.8, scale) }}>{edu.year}</span>
+            </div>
             <p style={{ color: "#4b5563", margin: "1px 0" }}>{edu.school}</p>
           </div>
         ))}
       </section>
     ) : null,
     experience: data.experience.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, borderBottom: `1px solid ${bc}40`, paddingBottom: "2px", marginBottom: "4px" }}>Research Appointments & Academic Experience</h3>
+      <section style={{ marginBottom: "11px" }}>
+        <h3 data-resume-block style={heading}>Research Appointments & Academic Experience</h3>
         {data.experience.map((exp, i) => (
-          <div key={i} style={{ marginBottom: "8px" }}>
-            <div style={{ display: "flex", justifyContent: "space-between" }}><span style={{ fontWeight: 700, color: tc }}>{exp.role}</span><span style={{ color: "#6b7280" }}>{exp.period}</span></div>
+          <div key={i} data-resume-block style={{ marginBottom: "8px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between" }}>
+              <span style={{ fontWeight: 700, color: tc }}>{exp.role}</span>
+              <span style={{ color: "#6b7280", fontSize: sz(8.8, scale) }}>{exp.period}</span>
+            </div>
             <p style={{ fontStyle: "italic", color: accent, margin: "1px 0" }}>{exp.company}</p>
-            <p style={{ color: "#374151", margin: 0, whiteSpace: "pre-line" }}>{exp.desc}</p>
+            <BulletLines text={exp.desc} color="#374151" fontSize={sz(9.3, scale)} />
           </div>
         ))}
       </section>
     ) : null,
     projects: data.projects.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, borderBottom: `1px solid ${bc}40`, paddingBottom: "2px", marginBottom: "4px" }}>Publications & Funded Research Projects</h3>
+      <section style={{ marginBottom: "11px" }}>
+        <h3 data-resume-block style={heading}>Publications & Funded Research</h3>
         {data.projects.map((p, i) => (
-          <div key={i} style={{ marginBottom: "6px" }}><p style={{ fontWeight: 700, color: tc, margin: 0 }}>{p.name} {p.tech ? `[${p.tech}]` : ""}</p><p style={{ color: "#4b5563", margin: "1px 0" }}>{p.desc}</p></div>
+          <div key={i} data-resume-block style={{ marginBottom: "6px" }}>
+            <p style={{ fontWeight: 700, color: tc, margin: 0 }}>
+              {p.name} {p.tech ? <span style={{ fontWeight: 400, color: "#4b5563" }}>[{p.tech}]</span> : ""}
+            </p>
+            <BulletLines text={p.desc} color="#4b5563" fontSize={sz(9.2, scale)} />
+          </div>
         ))}
       </section>
     ) : null,
     skills: data.skills ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, borderBottom: `1px solid ${bc}40`, paddingBottom: "2px", marginBottom: "4px" }}>Methodologies, Instruments & Technical Skills</h3>
-        <p style={{ color: "#374151" }}>{data.skills}</p>
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={heading}>Methodologies & Technical Competencies</h3>
+        <p style={{ color: "#374151", margin: 0 }}>{data.skills}</p>
       </section>
     ) : null,
     certifications: data.certifications && data.certifications.length > 0 ? (
-      <section style={{ marginBottom: "10px" }}>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, borderBottom: `1px solid ${bc}40`, paddingBottom: "2px", marginBottom: "4px" }}>Honors, Fellowships & Certifications</h3>
-        {data.certifications.map((c, i) => (<p key={i} style={{ margin: "2px 0", color: "#374151" }}>{c.name} — {c.issuer} {c.year ? `(${c.year})` : ""}</p>))}
+      <section data-resume-block style={{ marginBottom: "11px" }}>
+        <h3 style={heading}>Honors, Fellowships & Certifications</h3>
+        {data.certifications.map((c, i) => (
+          <p key={i} style={{ margin: "2px 0", color: "#374151" }}>
+            <strong>{c.name}</strong> — {c.issuer} {c.year ? `(${c.year})` : ""}
+          </p>
+        ))}
       </section>
     ) : null,
     languages: data.languages && data.languages.length > 0 ? (
-      <section>
-        <h3 style={{ fontSize: "9.5px", fontWeight: 700, textTransform: "uppercase", letterSpacing: "1px", color: accent, borderBottom: `1px solid ${bc}40`, paddingBottom: "2px", marginBottom: "4px" }}>Languages</h3>
-        <p style={{ margin: "2px 0", color: "#374151" }}>{data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}</p>
+      <section data-resume-block>
+        <h3 style={heading}>Languages</h3>
+        <p style={{ margin: "2px 0", color: "#374151" }}>
+          {data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • ")}
+        </p>
       </section>
     ) : null,
   };
@@ -788,18 +1472,23 @@ const AcademicResearchResume: FC<ThemeComponentProps> = ({ data, accent, textCol
   const orderedKeys = getOrderedSectionKeys(data, ["summary", "education", "experience", "projects", "skills", "certifications", "languages"]);
 
   return (
-    <div style={{ background: "#ffffff", border: `1px solid ${bc}30`, padding: "26px", fontSize: "9.5px", lineHeight: "1.5", fontFamily: "'Times New Roman', Times, serif" }}>
-      <header style={{ textAlign: "center", borderBottom: `1.5px solid ${bc}`, paddingBottom: "10px", marginBottom: "12px" }}>
-        <h2 style={{ fontSize: "20px", fontWeight: 700, color: tc, margin: 0 }}>{data.name || "Your Name"}</h2>
-        <p style={{ fontSize: "9px", color: "#4b5563", marginTop: "3px" }}>{[data.email, data.phone, data.location].filter(Boolean).join("  •  ")}</p>
-        <HeaderLinks data={data} color="#4b5563" />
+    <div style={{ background: "#ffffff", padding: "26px 28px", fontSize: sz(9.6, scale), lineHeight: 1.48, fontFamily: "'Times New Roman', Times, serif" }}>
+      <header data-resume-block style={{ textAlign: "center", borderBottom: `1.5px solid ${bc}`, paddingBottom: "10px", marginBottom: "12px" }}>
+        <h2 style={{ fontSize: sz(20, scale), fontWeight: 700, color: tc, margin: 0 }}>{data.name || "Your Name"}</h2>
+        {data.targetJobTitle && (
+          <p style={{ fontSize: sz(9.8, scale), color: accent, fontWeight: 600, margin: "2px 0 0" }}>{data.targetJobTitle}</p>
+        )}
+        <p style={{ fontSize: sz(9, scale), color: "#4b5563", margin: "3px 0 0" }}>
+          {[data.email, data.phone, data.location].filter(Boolean).join("  •  ")}
+        </p>
+        <HeaderLinks data={data} color="#4b5563" align="center" fontSize={sz(8.3, scale)} />
       </header>
-      {orderedKeys.map((key) => sections[key] ? <div key={key}>{sections[key]}</div> : null)}
+      {orderedKeys.map((key) => (sections[key] ? <div key={key}>{sections[key]}</div> : null))}
     </div>
   );
 };
 
-/* ─── Compact and Technical aliases ─── */
+/* ─── Backwards-compatible aliases ─── */
 const CompactResume: FC<ThemeComponentProps> = (props) => <FinanceAccountingResume {...props} />;
 const TechnicalResume: FC<ThemeComponentProps> = (props) => <CreativeDesignResume {...props} />;
 const MLEngineerResume: FC<ThemeComponentProps> = (props) => <DataScientistResume {...props} />;
@@ -816,7 +1505,6 @@ const themeMap: Record<ResumeTheme, FC<ThemeComponentProps>> = {
   "creative-design": CreativeDesignResume,
   "management-executive": ExperiencedResume,
   "academic-research": AcademicResearchResume,
-  // Backwards-compatible aliases
   experienced: ExperiencedResume,
   compact: CompactResume,
   technical: TechnicalResume,
@@ -842,12 +1530,22 @@ export const ResumeThemePreview = ({
   fontFamily?: string;
 }) => {
   const SelectedTheme = themeMap[theme] ?? ClassicResume;
-  const wrapperStyle: React.CSSProperties = {};
-  if (fontSize) wrapperStyle.zoom = fontSize / 10;
+  const scale = fontSize ? Math.max(0.75, Math.min(1.4, fontSize / 10)) : 1;
+  const wrapperStyle: React.CSSProperties = {
+    background: "#ffffff",
+    color: textColor || "#0f172a",
+  };
   if (fontFamily) wrapperStyle.fontFamily = fontFamily;
+
   return (
     <div style={wrapperStyle}>
-      <SelectedTheme data={data} accent={accent} textColor={textColor} borderColor={borderColor} />
+      <SelectedTheme
+        data={data}
+        accent={accent}
+        textColor={textColor}
+        borderColor={borderColor}
+        scale={scale}
+      />
     </div>
   );
 };

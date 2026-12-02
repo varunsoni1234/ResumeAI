@@ -3,7 +3,10 @@ import { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import type { ResumeData, ResumeTheme } from "./types";
 
-const A4_WIDTH_PX = 595;
+const A4_WIDTH_PX = 794; // 210mm at 96 DPI
+const A4_HEIGHT_PX = 1123; // 297mm at 96 DPI
+const PAGE_TOP_MARGIN_PX = 40; // ~10.5mm continuation top margin
+const PAGE_BOTTOM_MARGIN_PX = 40; // ~10.5mm bottom margin
 
 export interface FullResumeState {
   data: ResumeData;
@@ -15,80 +18,218 @@ export interface FullResumeState {
   customFontFamily?: string;
 }
 
+export interface ResumeBlockRect {
+  top: number;
+  bottom: number;
+}
+
+export interface PageSlice {
+  startY: number;
+  endY: number;
+  topPaddingPx: number;
+}
+
+/**
+ * Compute clean, non-overlapping A4 page slices using atomic `[data-resume-block]` rects
+ * so headings, job entries, and paragraphs are never sliced mid-line across PDF pages.
+ */
+export function computePageSlices(
+  totalHeightPx: number,
+  blocks: ResumeBlockRect[],
+  pageHeightPx: number = A4_HEIGHT_PX,
+  topMarginPx: number = PAGE_TOP_MARGIN_PX,
+  bottomMarginPx: number = PAGE_BOTTOM_MARGIN_PX,
+): PageSlice[] {
+  if (totalHeightPx <= 0) {
+    return [{ startY: 0, endY: 1, topPaddingPx: 0 }];
+  }
+
+  const sorted = [...blocks]
+    .filter((b) => b.bottom > b.top)
+    .sort((a, b) => a.top - b.top);
+
+  const slices: PageSlice[] = [];
+  let cursor = 0;
+  let pageIndex = 0;
+
+  while (cursor < totalHeightPx - 1) {
+    const topPad = pageIndex === 0 ? 0 : topMarginPx;
+    const usableHeight = Math.max(200, pageHeightPx - topPad - bottomMarginPx);
+    const maxEnd = cursor + usableHeight;
+
+    if (totalHeightPx <= maxEnd) {
+      slices.push({
+        startY: cursor,
+        endY: totalHeightPx,
+        topPaddingPx: topPad,
+      });
+      break;
+    }
+
+    // Find the earliest atomic block that crosses maxEnd
+    const straddling = sorted.find(
+      (b) => b.top > cursor + 40 && b.top < maxEnd && b.bottom > maxEnd,
+    );
+
+    let breakY = maxEnd;
+    if (straddling) {
+      const candidate = Math.floor(straddling.top) - 6;
+      if (candidate > cursor + 80) {
+        breakY = candidate;
+      }
+    }
+
+    slices.push({
+      startY: cursor,
+      endY: breakY,
+      topPaddingPx: topPad,
+    });
+
+    cursor = breakY;
+    pageIndex += 1;
+
+    // Safety guard against infinite loops
+    if (pageIndex > 20) break;
+  }
+
+  return slices;
+}
+
 export const useResumeExport = () => {
-  const getCanvas = async () => {
+  const renderCloneForExport = async (widthPx = A4_WIDTH_PX) => {
     const el = document.getElementById("resume-preview");
     if (!el) {
       toast.error("Resume preview not found.");
       return null;
     }
 
-    // Clone the element for off-screen rendering at fixed A4 width
-    const clone = el.cloneNode(true) as HTMLElement;
-    clone.style.width = `${A4_WIDTH_PX}px`;
-    clone.style.maxWidth = `${A4_WIDTH_PX}px`;
-    clone.style.position = "absolute";
-    clone.style.left = "-9999px";
-    clone.style.top = "0";
+    if (typeof document !== "undefined" && "fonts" in document) {
+      try {
+        await (document as Document & { fonts: FontFaceSet }).fonts.ready;
+      } catch {
+        // Ignore font readiness failures
+      }
+    }
 
-    // Clean up any interactive or visual-guide elements from export
-    clone.querySelectorAll(".no-export, .page-break-overlay, .page-break-guide").forEach((guide) => guide.remove());
+    const clone = el.cloneNode(true) as HTMLElement;
+    clone.style.width = `${widthPx}px`;
+    clone.style.maxWidth = `${widthPx}px`;
+    clone.style.minWidth = `${widthPx}px`;
+    clone.style.transform = "none";
+    clone.style.position = "fixed";
+    clone.style.left = "-12000px";
+    clone.style.top = "0";
+    clone.style.background = "#ffffff";
+    clone.style.boxShadow = "none";
+    clone.style.borderRadius = "0";
+    clone.style.zIndex = "-1";
+
+    // Remove visual editor-only overlays
+    clone
+      .querySelectorAll(".no-export, .page-break-overlay, .page-break-guide")
+      .forEach((guide) => guide.remove());
 
     document.body.appendChild(clone);
 
-    const canvas = await html2canvas(clone, {
-      scale: 2,
-      useCORS: true,
-      backgroundColor: null,
-      logging: false,
-      windowWidth: A4_WIDTH_PX,
-      windowHeight: clone.scrollHeight,
-    });
+    try {
+      const cloneRect = clone.getBoundingClientRect();
+      const blocks: ResumeBlockRect[] = Array.from(
+        clone.querySelectorAll("[data-resume-block]"),
+      ).map((node) => {
+        const r = node.getBoundingClientRect();
+        return {
+          top: Math.max(0, r.top - cloneRect.top),
+          bottom: Math.max(0, r.bottom - cloneRect.top),
+        };
+      });
 
-    document.body.removeChild(clone);
-    return canvas;
+      const totalHeightPx = Math.max(1, Math.ceil(clone.scrollHeight));
+      const scaleFactor = 2.5;
+
+      const canvas = await html2canvas(clone, {
+        scale: scaleFactor,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+        width: widthPx,
+        height: totalHeightPx,
+        windowWidth: widthPx,
+        windowHeight: totalHeightPx,
+      });
+
+      return { canvas, blocks, totalHeightPx, scaleFactor };
+    } finally {
+      if (clone.parentNode) {
+        clone.parentNode.removeChild(clone);
+      }
+    }
   };
 
   const downloadPDF = async (filename = "resume.pdf") => {
-    toast.info("Generating PDF...");
-    const canvas = await getCanvas();
-    if (!canvas) return;
-    const imgData = canvas.toDataURL("image/png");
+    toast.info("Generating multi-page A4 PDF...");
+    const rendered = await renderCloneForExport(A4_WIDTH_PX);
+    if (!rendered) return;
+
+    const { canvas, blocks, totalHeightPx, scaleFactor } = rendered;
+    const slices = computePageSlices(totalHeightPx, blocks);
+
     const pdf = new jsPDF("p", "mm", "a4");
-    const pdfWidth = pdf.internal.pageSize.getWidth();
-    const pdfHeight = pdf.internal.pageSize.getHeight();
-    const imgRatio = canvas.width / canvas.height;
+    const pdfWidthMm = pdf.internal.pageSize.getWidth();
+    const pdfHeightMm = pdf.internal.pageSize.getHeight();
+    const pageCanvasHeightPx = Math.round(A4_HEIGHT_PX * scaleFactor);
 
-    const renderWidth = pdfWidth;
-    const renderHeight = pdfWidth / imgRatio;
+    slices.forEach((slice, index) => {
+      if (index > 0) pdf.addPage();
 
-    if (renderHeight > pdfHeight) {
-      const totalPages = Math.ceil(renderHeight / pdfHeight);
-      for (let page = 0; page < totalPages; page++) {
-        if (page > 0) pdf.addPage();
-        pdf.addImage(imgData, "PNG", 0, -(page * pdfHeight), renderWidth, renderHeight);
+      const srcY = Math.max(0, Math.round(slice.startY * scaleFactor));
+      const srcEnd = Math.min(canvas.height, Math.round(slice.endY * scaleFactor));
+      const srcHeight = Math.max(1, srcEnd - srcY);
+      const destY = Math.round(slice.topPaddingPx * scaleFactor);
+
+      const pageCanvas = document.createElement("canvas");
+      pageCanvas.width = canvas.width;
+      pageCanvas.height = pageCanvasHeightPx;
+
+      const ctx = pageCanvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+        const drawHeight = Math.min(srcHeight, pageCanvas.height - destY);
+        ctx.drawImage(
+          canvas,
+          0,
+          srcY,
+          canvas.width,
+          drawHeight,
+          0,
+          destY,
+          canvas.width,
+          drawHeight,
+        );
       }
-    } else {
-      pdf.addImage(imgData, "PNG", 0, 0, renderWidth, renderHeight);
-    }
+
+      const pageImgData = pageCanvas.toDataURL("image/png");
+      pdf.addImage(pageImgData, "PNG", 0, 0, pdfWidthMm, pdfHeightMm, undefined, "FAST");
+    });
 
     pdf.save(filename);
-    toast.success("PDF downloaded!");
+    toast.success(`PDF downloaded (${slices.length} ${slices.length === 1 ? "page" : "pages"})!`);
   };
 
   const downloadPNG = async (filename = "resume.png") => {
-    const canvas = await getCanvas();
-    if (!canvas) return;
+    const rendered = await renderCloneForExport(A4_WIDTH_PX);
+    if (!rendered) return;
     const link = document.createElement("a");
     link.download = filename;
-    link.href = canvas.toDataURL("image/png");
+    link.href = rendered.canvas.toDataURL("image/png");
     link.click();
     toast.success("PNG downloaded!");
   };
 
   const downloadJPEG = async (filename = "resume.jpg") => {
-    const canvas = await getCanvas();
-    if (!canvas) return;
+    const rendered = await renderCloneForExport(A4_WIDTH_PX);
+    if (!rendered) return;
+    const { canvas } = rendered;
     const jpegCanvas = document.createElement("canvas");
     jpegCanvas.width = canvas.width;
     jpegCanvas.height = canvas.height;
@@ -129,18 +270,14 @@ export const useResumeExport = () => {
       const parts: string[] = [];
 
       parts.push(data.name.toUpperCase());
+      if (data.targetJobTitle) parts.push(data.targetJobTitle);
       const contactInfo = [data.email, data.phone, data.location].filter(Boolean).join(" | ");
       if (contactInfo) parts.push(contactInfo);
       const links = [data.linkedin, data.github, data.portfolio, data.website].filter(Boolean).join(" | ");
       if (links) parts.push(links);
 
-      if (data.summary) {
-        parts.push(`\nPROFESSIONAL SUMMARY\n${data.summary}`);
-      }
-
-      if (data.skills) {
-        parts.push(`\nSKILLS\n${data.skills}`);
-      }
+      if (data.summary) parts.push(`\nPROFESSIONAL SUMMARY\n${data.summary}`);
+      if (data.skills) parts.push(`\nSKILLS\n${data.skills}`);
 
       if (data.experience.length > 0) {
         parts.push("\nWORK EXPERIENCE");

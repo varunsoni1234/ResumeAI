@@ -1,42 +1,40 @@
 import { useEffect, useMemo, useState, useCallback, useRef, type ReactNode } from "react";
 import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import {
-  ArrowDown,
-  ArrowUp,
-  Bot,
+  ArrowLeft,
+  Award,
+  Briefcase,
   Check,
   ChevronDown,
   ChevronUp,
-  CloudCheck,
   Copy,
   Download,
   Eye,
   EyeOff,
   FileCode,
   FileDown,
-  FilePlus,
-  FileSpreadsheet,
   FileText,
-  FolderOpen,
+  FolderGit2,
   Globe,
+  GraduationCap,
   Languages,
   Layers,
+  LayoutTemplate,
   Loader2,
   Maximize2,
-  Minimize2,
   Palette,
-  Play,
   Plus,
   Printer,
   RefreshCw,
   Save,
   Sliders,
   Sparkles,
+  Target,
   Trash2,
-  Type,
   Upload,
-  UserCheck,
+  User,
   Wand2,
+  Wrench,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -47,13 +45,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Slider } from "@/components/ui/slider";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -69,46 +66,65 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { api } from "@/lib/api";
 import { supabase } from "@/integrations/supabase/client";
-import { defaultResumeData, demoProfiles, themeMeta, colorPresets } from "@/features/resume-builder/data";
+import {
+  defaultResumeData,
+  demoProfiles,
+  themeMeta,
+  primaryTemplates,
+  colorPresets,
+} from "@/features/resume-builder/data";
 import { ResumeThemePreview } from "@/features/resume-builder/ResumeThemePreview";
 import { useResumeExport } from "@/features/resume-builder/useResumeExport";
 import { AtsScoreChecker } from "@/features/resume-builder/AtsScoreChecker";
 import { enhanceBulletWithAI, generateSummaryOptions } from "@/features/resume-builder/aiHelpers";
-import type { ResumeData, ResumeListField, ResumeTheme, CertificationItem, LanguageItem } from "@/features/resume-builder/types";
+import type { ResumeData, ResumeListField, ResumeTheme } from "@/features/resume-builder/types";
 
-const Section = ({
+const StudioCard = ({
   title,
   subtitle,
+  icon: Icon,
   children,
   action,
-  sectionKey,
-  onMoveUp,
-  onMoveDown,
-  onToggleVisibility,
   isHidden,
   isFirst,
   isLast,
+  onMoveUp,
+  onMoveDown,
+  onToggleVisibility,
 }: {
   title: string;
   subtitle?: string;
+  icon?: React.ComponentType<{ className?: string }>;
   children: ReactNode;
   action?: ReactNode;
-  sectionKey?: string;
-  onMoveUp?: () => void;
-  onMoveDown?: () => void;
-  onToggleVisibility?: () => void;
   isHidden?: boolean;
   isFirst?: boolean;
   isLast?: boolean;
+  onMoveUp?: () => void;
+  onMoveDown?: () => void;
+  onToggleVisibility?: () => void;
 }) => (
-  <div className={`space-y-3 bg-card/60 border rounded-2xl p-4 sm:p-5 transition-all ${
-    isHidden ? "border-dashed border-border/80 opacity-80" : "border-border"
-  }`}>
-    <div className="flex items-center justify-between border-b border-border/80 pb-2.5">
-      <div className="flex items-center gap-2">
-        <div>
+  <div
+    className={`rounded-2xl border p-4 sm:p-5 space-y-4 transition-all duration-200 ${
+      isHidden
+        ? "bg-muted/25 border-dashed border-border/70 opacity-75"
+        : "glass-card"
+    }`}
+  >
+    <div className="flex items-center justify-between gap-2 border-b border-border/70 pb-3">
+      <div className="flex items-center gap-2.5 min-w-0">
+        {Icon && (
+          <div className="h-8 w-8 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <Icon className="h-4 w-4" />
+          </div>
+        )}
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <h3 className={`font-display font-semibold text-sm tracking-tight ${isHidden ? "text-muted-foreground line-through" : "text-foreground"}`}>
+            <h3
+              className={`font-display font-semibold text-sm tracking-tight truncate ${
+                isHidden ? "text-muted-foreground line-through" : "text-foreground"
+              }`}
+            >
               {title}
             </h3>
             {isHidden && (
@@ -117,101 +133,92 @@ const Section = ({
               </Badge>
             )}
           </div>
-          {subtitle && <p className="text-[11px] text-muted-foreground">{subtitle}</p>}
+          {subtitle && <p className="text-[11px] text-muted-foreground truncate">{subtitle}</p>}
         </div>
       </div>
-      <div className="flex items-center gap-1">
+
+      <div className="flex items-center gap-1 shrink-0">
         {action}
-        {sectionKey && (
-          <div className="flex items-center gap-0.5 ml-1 border-l border-border pl-1.5">
+        {(onMoveUp || onMoveDown || onToggleVisibility) && (
+          <div className="flex items-center bg-muted/60 rounded-lg p-0.5 ml-1">
             {onMoveUp && (
               <Button
                 type="button"
-                size="sm"
                 variant="ghost"
+                size="sm"
                 disabled={isFirst}
                 onClick={onMoveUp}
-                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground disabled:opacity-30"
-                title="Move Section Up"
+                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground disabled:opacity-30"
+                title="Move section up"
               >
-                <ChevronUp className="h-4 w-4" />
+                <ChevronUp className="h-3.5 w-3.5" />
               </Button>
             )}
             {onMoveDown && (
               <Button
                 type="button"
-                size="sm"
                 variant="ghost"
+                size="sm"
                 disabled={isLast}
                 onClick={onMoveDown}
-                className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground disabled:opacity-30"
-                title="Move Section Down"
+                className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground disabled:opacity-30"
+                title="Move section down"
               >
-                <ChevronDown className="h-4 w-4" />
+                <ChevronDown className="h-3.5 w-3.5" />
               </Button>
             )}
             {onToggleVisibility && (
               <Button
                 type="button"
+                variant="ghost"
                 size="sm"
-                variant={isHidden ? "secondary" : "ghost"}
                 onClick={onToggleVisibility}
-                className={`h-7 w-7 p-0 ${isHidden ? "text-amber-600" : "text-muted-foreground hover:text-foreground"}`}
-                title={isHidden ? "Show in Resume" : "Hide from Resume"}
+                className={`h-6 w-6 p-0 ${
+                  isHidden ? "text-amber-500 hover:text-amber-600" : "text-muted-foreground hover:text-foreground"
+                }`}
+                title={isHidden ? "Show in resume" : "Hide from resume"}
               >
-                {isHidden ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {isHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
               </Button>
             )}
           </div>
         )}
       </div>
     </div>
-    {isHidden ? (
-      <div className="p-3 bg-muted/40 rounded-xl border border-dashed border-border/80 text-center space-y-2">
-        <p className="text-xs text-muted-foreground">This section is currently hidden from your resume preview and exports.</p>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={onToggleVisibility}
-          className="h-6 text-[11px] gap-1"
-        >
-          <Eye className="h-3 w-3" /> Unhide {title}
-        </Button>
-      </div>
-    ) : (
-      children
-    )}
+    {children}
   </div>
 );
-
-const isValidHttpUrl = (value: string) => {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-};
 
 const STORAGE_KEY = "resume-builder-state";
 
 interface SavedState {
   title?: string;
   data: ResumeData;
-  customAccent: string;
-  customTextColor: string;
-  customBorderColor: string;
-  customFontSize: number;
-  customFontFamily: string;
+  customAccent?: string;
+  customTextColor?: string;
+  customBorderColor?: string;
+  customFontSize?: number;
+  customFontFamily?: string;
 }
 
-const loadSavedState = (): Partial<SavedState> => {
+const loadSavedState = (): SavedState => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : {};
+    if (!raw) return { data: defaultResumeData };
+    const parsed = JSON.parse(raw);
+    if (!parsed.data) return { data: parsed };
+    return parsed;
   } catch {
-    return {};
+    return { data: defaultResumeData };
+  }
+};
+
+const isValidHttpUrl = (value: string) => {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
   }
 };
 
@@ -235,14 +242,24 @@ const ResumeBuilder = () => {
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveStatus, setSaveStatus] = useState<string>("Draft Saved");
-  const [zoomLevel, setZoomLevel] = useState<number>(100);
+  const [zoomLevel, setZoomLevel] = useState<number>(95);
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
-  const [mobileTab, setMobileTab] = useState<"edit" | "preview" | "ats">("edit");
+  const [templatePickerOpen, setTemplatePickerOpen] = useState(false);
+  const [studioTab, setStudioTab] = useState<"content" | "design" | "ats">("content");
+  const [mobileView, setMobileView] = useState<"editor" | "preview">("editor");
   const [showPageGuides, setShowPageGuides] = useState(true);
 
   // Section Ordering and Visibility State
   const sectionOrder = useMemo(() => {
-    const defaultOrder = ["summary", "skills", "experience", "projects", "education", "certifications", "languages"];
+    const defaultOrder = [
+      "summary",
+      "skills",
+      "experience",
+      "projects",
+      "education",
+      "certifications",
+      "languages",
+    ];
     if (data.sectionOrder && data.sectionOrder.length > 0) {
       const full = [...data.sectionOrder];
       for (const k of defaultOrder) {
@@ -275,6 +292,7 @@ const ResumeBuilder = () => {
     newOrder[index] = newOrder[targetIndex];
     newOrder[targetIndex] = temp;
     setData((prev) => ({ ...prev, sectionOrder: newOrder }));
+    setSaveStatus("Unsaved Changes");
   };
 
   const toggleSectionVisibility = (sectionKey: string) => {
@@ -285,10 +303,11 @@ const ResumeBuilder = () => {
         toast.success(`Shown "${SECTION_TITLES[sectionKey] || sectionKey}" in resume`);
       } else {
         current.add(sectionKey);
-        toast.info(`Hidden "${SECTION_TITLES[sectionKey] || sectionKey}" from resume preview`);
+        toast.info(`Hidden "${SECTION_TITLES[sectionKey] || sectionKey}" from preview`);
       }
       return { ...prev, hiddenSections: Array.from(current) };
     });
+    setSaveStatus("Unsaved Changes");
   };
 
   // AI Summary Modal
@@ -304,6 +323,11 @@ const ResumeBuilder = () => {
     if (current && current in themeMeta) return current as ResumeTheme;
     return "classic";
   }, [params]);
+
+  const selectTheme = (nextTheme: ResumeTheme) => {
+    setSearchParams({ theme: nextTheme, ...(resumeId ? { id: resumeId } : {}) });
+    setSaveStatus("Unsaved Changes");
+  };
 
   // Load from FastAPI backend if id is provided
   useEffect(() => {
@@ -348,7 +372,6 @@ const ResumeBuilder = () => {
       customFontFamily,
     };
 
-    // Always save local backup
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 
     if (user) {
@@ -366,6 +389,7 @@ const ResumeBuilder = () => {
             title,
             theme,
             data,
+            target_role: data.targetJobTitle || null,
             styling: stylingPayload,
           });
           setSaveStatus("Saved to Cloud");
@@ -375,13 +399,14 @@ const ResumeBuilder = () => {
             title,
             theme,
             data,
+            target_role: data.targetJobTitle || null,
             styling: stylingPayload,
           });
           setSearchParams({ id: newRecord.id, theme });
           setSaveStatus("Saved to Cloud");
           toast.success("New resume saved to cloud!");
         }
-      } catch (err) {
+      } catch {
         setSaveStatus("Saved Locally");
         toast.info("Saved locally to your browser.");
       }
@@ -391,7 +416,19 @@ const ResumeBuilder = () => {
     }
 
     setIsSaving(false);
-  }, [title, data, customAccent, customTextColor, customBorderColor, customFontSize, customFontFamily, user, resumeId, theme, setSearchParams]);
+  }, [
+    title,
+    data,
+    customAccent,
+    customTextColor,
+    customBorderColor,
+    customFontSize,
+    customFontFamily,
+    user,
+    resumeId,
+    theme,
+    setSearchParams,
+  ]);
 
   const accent = customAccent || themeMeta[theme].accent;
 
@@ -400,9 +437,12 @@ const ResumeBuilder = () => {
     setSaveStatus("Unsaved Changes");
   };
 
-  const addEducation = () => update("education", [...data.education, { school: "", degree: "", year: "" }]);
-  const addExperience = () => update("experience", [...data.experience, { company: "", role: "", period: "", desc: "" }]);
-  const addProject = () => update("projects", [...data.projects, { name: "", desc: "", tech: "" }]);
+  const addEducation = () =>
+    update("education", [...data.education, { school: "", degree: "", year: "" }]);
+  const addExperience = () =>
+    update("experience", [...data.experience, { company: "", role: "", period: "", desc: "" }]);
+  const addProject = () =>
+    update("projects", [...data.projects, { name: "", desc: "", tech: "" }]);
 
   const addCertification = () => {
     const certs = data.certifications || [];
@@ -417,107 +457,122 @@ const ResumeBuilder = () => {
   const updateList = <T extends ResumeListField>(
     field: T,
     index: number,
-    key: keyof NonNullable<ResumeData[T]>[number],
-    value: string
+    key: string,
+    value: string,
   ) => {
-    const list = (data[field] ?? []) as Array<Record<string, string>>;
-    const next = list.map((item, currentIndex) =>
-      currentIndex === index ? { ...item, [key as string]: value } : item
-    );
-    update(field, next as unknown as ResumeData[T]);
+    setData((prev) => {
+      const list = [...(prev[field] || [])] as Record<string, string>[];
+      list[index] = { ...list[index], [key]: value };
+      return { ...prev, [field]: list };
+    });
+    setSaveStatus("Unsaved Changes");
   };
 
-  const removeList = <T extends ResumeListField>(field: T, index: number) => {
-    const list = (data[field] ?? []) as Array<Record<string, string>>;
-    const next = list.filter((_, i) => i !== index);
-    update(field, next as unknown as ResumeData[T]);
+  const removeList = (field: ResumeListField, index: number) => {
+    setData((prev) => ({
+      ...prev,
+      [field]: ((prev[field] || []) as unknown[]).filter((_, i) => i !== index),
+    }));
+    setSaveStatus("Unsaved Changes");
   };
 
-  // 1-Click Demo Profiles
   const loadDemoProfile = (profileKey: string) => {
-    const demo = demoProfiles[profileKey];
-    if (!demo) return;
-    setData(demo.data);
-    setTitle(`${demo.data.name}'s Resume`);
-    setSearchParams({ theme: demo.recommendedTheme, ...(resumeId ? { id: resumeId } : {}) });
-    toast.success(`Loaded "${demo.label}" demo profile.`);
+    const profile = demoProfiles[profileKey];
+    if (!profile) return;
+    setData(profile.data);
+    setTitle(`${profile.data.name} - ${profile.label}`);
+    setSearchParams({ theme: profile.recommendedTheme, ...(resumeId ? { id: resumeId } : {}) });
+    setSaveStatus("Unsaved Changes");
+    toast.success(`Loaded "${profile.label}" sample profile!`);
   };
 
-  // AI Bullet Enhancement for Experience
   const handleEnhanceExperience = async (index: number) => {
     const exp = data.experience[index];
-    if (!exp?.desc) {
-      toast.error("Please write some bullet points first.");
+    if (!exp.desc.trim()) {
+      toast.error("Write a few words describing your responsibilities first.");
       return;
     }
-
     setEnhancingIndex({ type: "exp", index });
-    try {
-      const enhanced = await enhanceBulletWithAI(exp.desc, exp.role);
-      updateList("experience", index, "desc", enhanced);
-      toast.success("Bullet points enhanced with strong action verbs!");
-    } catch {
-      toast.error("Could not enhance bullet points.");
-    } finally {
-      setEnhancingIndex(null);
-    }
+    const improved = await enhanceBulletWithAI(exp.desc, exp.role);
+    updateList("experience", index, "desc", improved);
+    setEnhancingIndex(null);
+    toast.success("Bullet points enhanced for ATS impact!");
   };
 
-  // AI Bullet Enhancement for Project
   const handleEnhanceProject = async (index: number) => {
     const proj = data.projects[index];
-    if (!proj?.desc) {
-      toast.error("Please write a project description first.");
+    if (!proj.desc.trim()) {
+      toast.error("Write a project description first.");
       return;
     }
-
     setEnhancingIndex({ type: "proj", index });
-    try {
-      const enhanced = await enhanceBulletWithAI(proj.desc, proj.name);
-      updateList("projects", index, "desc", enhanced);
-      toast.success("Project description enhanced with action verbs!");
-    } catch {
-      toast.error("Could not enhance project description.");
-    } finally {
-      setEnhancingIndex(null);
-    }
+    const improved = await enhanceBulletWithAI(proj.desc, proj.name);
+    updateList("projects", index, "desc", improved);
+    setEnhancingIndex(null);
+    toast.success("Project description enhanced!");
   };
 
-  // AI Summary Generator Trigger
   const handleOpenAiSummary = () => {
-    const roleGuess = data.experience[0]?.role || "Software Engineer";
+    const roleGuess =
+      data.targetJobTitle || data.experience?.[0]?.role || "Software Engineer";
     setTargetRole(roleGuess);
     const options = generateSummaryOptions(roleGuess, data.skills, 5);
     setSummaryOptions(options);
     setAiSummaryModalOpen(true);
   };
 
-  // Auto-fill from links
   const handleAutoFill = async () => {
-    const links = { linkedin: data.linkedin.trim(), github: data.github.trim(), portfolio: data.portfolio.trim(), website: data.website.trim() };
+    const links = {
+      linkedin: data.linkedin.trim(),
+      github: data.github.trim(),
+      portfolio: data.portfolio.trim(),
+      website: data.website.trim(),
+    };
     const providedLinks = Object.values(links).filter(Boolean);
-    if (providedLinks.length === 0) { toast.error("Paste at least one link first."); return; }
+    if (providedLinks.length === 0) {
+      toast.error("Paste at least one link first.");
+      return;
+    }
     const invalidLink = providedLinks.find((link) => !isValidHttpUrl(link));
-    if (invalidLink) { toast.error("Please enter valid http/https links."); return; }
+    if (invalidLink) {
+      toast.error("Please enter valid http/https links.");
+      return;
+    }
 
     setIsImporting(true);
-    const { data: response, error } = await supabase.functions.invoke("auto-fill-resume", { body: links });
+    const { data: response, error } = await supabase.functions.invoke("auto-fill-resume", {
+      body: links,
+    });
     setIsImporting(false);
 
-    if (error || !response?.resumeData) { toast.error("Could not fetch profile data. Try adding public links."); return; }
+    if (error || !response?.resumeData) {
+      toast.error("Could not fetch profile data. Try adding public links.");
+      return;
+    }
     const imported = response.resumeData as Partial<ResumeData>;
     setData((prev) => ({
-      ...prev, ...imported,
-      linkedin: links.linkedin || prev.linkedin, github: links.github || prev.github,
-      portfolio: links.portfolio || prev.portfolio, website: links.website || prev.website,
-      education: Array.isArray(imported.education) && imported.education.length > 0 ? imported.education : prev.education,
-      experience: Array.isArray(imported.experience) && imported.experience.length > 0 ? imported.experience : prev.experience,
-      projects: Array.isArray(imported.projects) && imported.projects.length > 0 ? imported.projects : prev.projects,
+      ...prev,
+      ...imported,
+      linkedin: links.linkedin || prev.linkedin,
+      github: links.github || prev.github,
+      portfolio: links.portfolio || prev.portfolio,
+      website: links.website || prev.website,
+      education:
+        Array.isArray(imported.education) && imported.education.length > 0
+          ? imported.education
+          : prev.education,
+      experience:
+        Array.isArray(imported.experience) && imported.experience.length > 0
+          ? imported.experience
+          : prev.experience,
+      projects:
+        Array.isArray(imported.projects) && imported.projects.length > 0
+          ? imported.projects
+          : prev.projects,
     }));
     toast.success("Resume auto-filled from your profile links.");
   };
 
-  // JSON Import
   const handleJSONImport = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -537,69 +592,90 @@ const ResumeBuilder = () => {
           if (parsed.theme && parsed.theme in themeMeta) {
             setSearchParams({ theme: parsed.theme, ...(resumeId ? { id: resumeId } : {}) });
           }
-          toast.success("Resume JSON state restored!");
+          toast.success("Resume state restored from JSON!");
         } else {
-          toast.error("Invalid resume backup JSON structure.");
+          toast.error("Invalid JSON backup format.");
         }
       } catch {
         toast.error("Failed to parse JSON file.");
       }
     };
     reader.readAsText(file);
-    if (fileInputRef.current) fileInputRef.current.value = "";
+    e.target.value = "";
   };
 
+  const slugBase = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "resume";
+
   return (
-    <div className="min-h-screen bg-background">
-      {/* Top Action & Navigation Bar */}
-      <div className="sticky top-16 z-40 bg-card/90 backdrop-blur-md border-b border-border py-3 px-4 shadow-sm">
-        <div className="container mx-auto flex flex-wrap items-center justify-between gap-3">
-          {/* Resume Title & Status */}
-          <div className="flex items-center gap-3 min-w-0">
+    <div className="min-h-[calc(100vh-4rem)] auth-mesh-bg flex flex-col">
+      {/* Studio Top Bar */}
+      <div className="glass-nav sticky top-16 z-40">
+        <div className="container mx-auto px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 flex-1 min-w-[210px]">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8 rounded-lg shrink-0"
+              onClick={() => navigate("/dashboard")}
+              title="Back to Dashboard"
+            >
+              <ArrowLeft className="h-4 w-4" />
+            </Button>
+
             <Input
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              className="h-8 max-w-[220px] sm:max-w-xs text-sm font-semibold border-transparent hover:border-border focus:border-primary px-2"
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setSaveStatus("Unsaved Changes");
+              }}
+              className="h-8 max-w-[260px] text-sm font-display font-semibold bg-background/50 border-border/70 focus-visible:ring-1 rounded-lg px-2.5"
               placeholder="Resume Title"
             />
-            <Badge variant="outline" className="text-[11px] gap-1 px-2 py-0.5 shrink-0 hidden sm:inline-flex">
-              <span className={`h-1.5 w-1.5 rounded-full ${saveStatus.includes("Cloud") ? "bg-emerald-500" : "bg-primary"}`} />
+
+            <Badge
+              variant="outline"
+              className="text-[11px] gap-1.5 px-2.5 py-0.5 rounded-full shrink-0 hidden sm:inline-flex bg-card/70"
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  saveStatus.includes("Cloud")
+                    ? "bg-emerald-500"
+                    : saveStatus === "Unsaved Changes"
+                    ? "bg-amber-500"
+                    : "bg-primary"
+                }`}
+              />
               {saveStatus}
             </Badge>
           </div>
 
-          {/* Action Buttons */}
           <div className="flex items-center gap-2 flex-wrap">
-            {/* Template Selector */}
-            <Select
-              value={theme}
-              onValueChange={(val) => setSearchParams({ theme: val, ...(resumeId ? { id: resumeId } : {}) })}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setTemplatePickerOpen(true)}
+              className="h-8 text-xs gap-1.5 rounded-xl bg-background/60"
             >
-              <SelectTrigger className="h-8 text-xs w-[140px]">
-                <SelectValue placeholder="Select Theme" />
-              </SelectTrigger>
-              <SelectContent>
-                {Object.entries(themeMeta).map(([key, meta]) => (
-                  <SelectItem key={key} value={key} className="text-xs">
-                    {meta.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              <LayoutTemplate className="h-3.5 w-3.5 text-primary" />
+              <span className="max-w-[120px] truncate">{themeMeta[theme].label}</span>
+            </Button>
 
-            {/* Demo Presets Dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="outline" className="h-8 text-xs gap-1">
+                <Button size="sm" variant="outline" className="h-8 text-xs gap-1.5 rounded-xl bg-background/60">
                   <Sparkles className="h-3.5 w-3.5 text-primary" />
-                  <span className="hidden sm:inline">Load Sample</span>
+                  <span className="hidden sm:inline">Sample Data</span>
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel className="text-xs">Sample Profiles</DropdownMenuLabel>
+              <DropdownMenuContent align="end" className="w-56 rounded-2xl">
+                <DropdownMenuLabel className="text-xs">Load Sample Profile</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 {Object.entries(demoProfiles).map(([key, profile]) => (
-                  <DropdownMenuItem key={key} onClick={() => loadDemoProfile(key)} className="text-xs cursor-pointer">
+                  <DropdownMenuItem
+                    key={key}
+                    onClick={() => loadDemoProfile(key)}
+                    className="text-xs cursor-pointer rounded-xl"
+                  >
                     <div className="flex flex-col">
                       <span className="font-medium">{profile.label}</span>
                       <span className="text-[10px] text-muted-foreground">{profile.role}</span>
@@ -609,719 +685,1104 @@ const ResumeBuilder = () => {
               </DropdownMenuContent>
             </DropdownMenu>
 
-            {/* Save Button */}
-            <Button size="sm" onClick={handleSave} disabled={isSaving} className="h-8 text-xs gap-1.5 shadow-sm">
-              {isSaving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handleSave}
+              disabled={isSaving}
+              className="h-8 text-xs gap-1.5 rounded-xl bg-background/60"
+            >
+              {isSaving ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5 text-primary" />
+              )}
               Save
             </Button>
 
-            {/* Export Dropdown */}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button size="sm" variant="default" className="h-8 text-xs gap-1.5 bg-primary text-primary-foreground shadow-sm">
+                <Button
+                  size="sm"
+                  className="h-8 text-xs gap-1.5 rounded-xl hero-gradient text-primary-foreground shadow-sm shadow-primary/20"
+                >
                   <Download className="h-3.5 w-3.5" />
-                  Export <ChevronDown className="h-3 w-3 opacity-70" />
+                  Export
+                  <ChevronDown className="h-3 w-3 opacity-80" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-52">
-                <DropdownMenuLabel className="text-xs">Document Exports</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => downloadPDF(`${title.toLowerCase().replace(/\s+/g, "-")}.pdf`)} className="gap-2 text-xs cursor-pointer">
-                  <FileDown className="h-4 w-4 text-rose-500" /> Download PDF (Standard)
+              <DropdownMenuContent align="end" className="w-56 rounded-2xl p-1.5">
+                <DropdownMenuLabel className="text-xs">PDF & Print</DropdownMenuLabel>
+                <DropdownMenuItem
+                  onClick={() => void downloadPDF(`${slugBase}.pdf`)}
+                  className="gap-2 text-xs cursor-pointer rounded-xl"
+                >
+                  <FileDown className="h-4 w-4 text-rose-500" /> Download PDF (Multi-Page)
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={printResume} className="gap-2 text-xs cursor-pointer">
-                  <Printer className="h-4 w-4 text-blue-500" /> Print / High-Quality PDF
+                <DropdownMenuItem
+                  onClick={printResume}
+                  className="gap-2 text-xs cursor-pointer rounded-xl"
+                >
+                  <Printer className="h-4 w-4 text-blue-500" /> Print / Vector ATS PDF
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuLabel className="text-xs">Image Exports</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => downloadPNG(`${title.toLowerCase().replace(/\s+/g, "-")}.png`)} className="gap-2 text-xs cursor-pointer">
+                <DropdownMenuItem
+                  onClick={() => void downloadPNG(`${slugBase}.png`)}
+                  className="gap-2 text-xs cursor-pointer rounded-xl"
+                >
                   <FileText className="h-4 w-4 text-emerald-500" /> Download PNG
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => downloadJPEG(`${title.toLowerCase().replace(/\s+/g, "-")}.jpg`)} className="gap-2 text-xs cursor-pointer">
+                <DropdownMenuItem
+                  onClick={() => void downloadJPEG(`${slugBase}.jpg`)}
+                  className="gap-2 text-xs cursor-pointer rounded-xl"
+                >
                   <FileText className="h-4 w-4 text-amber-500" /> Download JPEG
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuLabel className="text-xs">Backup & Plain Text</DropdownMenuLabel>
-                <DropdownMenuItem onClick={() => copyPlainText(data)} className="gap-2 text-xs cursor-pointer">
-                  <Copy className="h-4 w-4 text-primary" /> Copy Plain Text (for forms)
+                <DropdownMenuLabel className="text-xs">Data & Backup</DropdownMenuLabel>
+                <DropdownMenuItem
+                  onClick={() => copyPlainText(data)}
+                  className="gap-2 text-xs cursor-pointer rounded-xl"
+                >
+                  <Copy className="h-4 w-4 text-primary" /> Copy Plain Text
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() =>
                     exportJSON(
-                      { data, theme, customAccent, customTextColor, customBorderColor, customFontSize, customFontFamily, title },
-                      `${title.toLowerCase().replace(/\s+/g, "-")}-backup.json`
+                      {
+                        data,
+                        theme,
+                        customAccent,
+                        customTextColor,
+                        customBorderColor,
+                        customFontSize,
+                        customFontFamily,
+                        title,
+                      },
+                      `${slugBase}-backup.json`,
                     )
                   }
-                  className="gap-2 text-xs cursor-pointer"
+                  className="gap-2 text-xs cursor-pointer rounded-xl"
                 >
                   <FileCode className="h-4 w-4 text-purple-500" /> Export JSON Backup
                 </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => fileInputRef.current?.click()} className="gap-2 text-xs cursor-pointer">
-                  <Upload className="h-4 w-4 text-indigo-500" /> Restore from JSON File
+                <DropdownMenuItem
+                  onClick={() => fileInputRef.current?.click()}
+                  className="gap-2 text-xs cursor-pointer rounded-xl"
+                >
+                  <Upload className="h-4 w-4 text-indigo-500" /> Restore from JSON
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
 
-            <input type="file" ref={fileInputRef} onChange={handleJSONImport} accept=".json" className="hidden" />
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleJSONImport}
+              accept=".json"
+              className="hidden"
+            />
           </div>
         </div>
       </div>
 
-      {/* Mobile Tab Bar */}
-      <div className="lg:hidden border-b border-border bg-card px-4 py-2 sticky top-[113px] z-30 flex items-center justify-between">
-        <div className="flex gap-1 bg-muted p-1 rounded-xl w-full">
+      {/* Mobile View Switcher */}
+      <div className="lg:hidden border-b border-border bg-card/90 backdrop-blur-md px-4 py-2 sticky top-[118px] z-30">
+        <div className="grid grid-cols-2 gap-1.5 bg-muted/70 p-1 rounded-xl">
           <Button
-            variant={mobileTab === "edit" ? "secondary" : "ghost"}
+            variant={mobileView === "editor" ? "secondary" : "ghost"}
             size="sm"
-            onClick={() => setMobileTab("edit")}
-            className="flex-1 text-xs h-8"
+            onClick={() => setMobileView("editor")}
+            className="h-8 text-xs gap-1.5 rounded-lg"
           >
-            ✏️ Edit Content
+            <Wrench className="h-3.5 w-3.5" /> Studio Editor
           </Button>
           <Button
-            variant={mobileTab === "preview" ? "secondary" : "ghost"}
+            variant={mobileView === "preview" ? "secondary" : "ghost"}
             size="sm"
-            onClick={() => setMobileTab("preview")}
-            className="flex-1 text-xs h-8"
+            onClick={() => setMobileView("preview")}
+            className="h-8 text-xs gap-1.5 rounded-lg"
           >
-            👁️ Live Preview
-          </Button>
-          <Button
-            variant={mobileTab === "ats" ? "secondary" : "ghost"}
-            size="sm"
-            onClick={() => setMobileTab("ats")}
-            className="flex-1 text-xs h-8"
-          >
-            🎯 ATS Score
+            <Eye className="h-3.5 w-3.5" /> Live A4 Preview
           </Button>
         </div>
       </div>
 
-      {/* Main Builder Grid */}
-      <div className="container mx-auto px-4 py-6">
-        <div className="grid lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Form Editor & Controls */}
-          <div className={`lg:col-span-6 space-y-6 max-h-[calc(100vh-10rem)] overflow-y-auto pr-1 ${mobileTab !== "edit" ? "hidden lg:block" : ""}`}>
-            {/* Import from links card */}
-            <Section
-              title="Auto-Fill from Online Profiles"
-              subtitle="Scrapes public portfolio, GitHub repos, and LinkedIn details"
-            >
-              <div className="grid sm:grid-cols-2 gap-3">
-                <Input placeholder="LinkedIn URL" value={data.linkedin} onChange={(e) => update("linkedin", e.target.value)} />
-                <Input placeholder="GitHub URL" value={data.github} onChange={(e) => update("github", e.target.value)} />
-                <Input placeholder="Portfolio URL" value={data.portfolio} onChange={(e) => update("portfolio", e.target.value)} />
-                <Input placeholder="Personal Website URL" value={data.website} onChange={(e) => update("website", e.target.value)} />
-              </div>
-              <Button onClick={handleAutoFill} disabled={isImporting} className="w-full gap-2 mt-2" type="button">
-                {isImporting ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" /> Fetching and parsing profile links...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-4 w-4" /> Auto-Fill Resume from Links
-                  </>
-                )}
-              </Button>
-            </Section>
-
-            {/* Styling & Color Customization */}
-            <Section title="Design & Color Styling" subtitle="Customize accent colors, text contrast, and font families">
-              <div className="space-y-3">
-                {/* One-Click Presets */}
-                <div>
-                  <Label className="text-xs text-muted-foreground mb-1.5 block">Palette Presets</Label>
-                  <div className="flex flex-wrap gap-1.5">
-                    {colorPresets.map((preset) => (
-                      <button
-                        key={preset.name}
-                        onClick={() => {
-                          setCustomAccent(preset.accent);
-                          setCustomTextColor(preset.text);
-                          setCustomBorderColor(preset.border);
-                        }}
-                        className="px-2.5 py-1 rounded-lg border border-border text-[11px] font-medium flex items-center gap-1.5 hover:bg-muted transition-all"
-                        type="button"
-                      >
-                        <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: preset.accent }} />
-                        {preset.name}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-3 gap-3 pt-2">
-                  <div className="space-y-1">
-                    <Label className="text-[11px]">Accent Color</Label>
-                    <div className="flex gap-1.5 items-center">
-                      <input
-                        type="color"
-                        value={accent.startsWith("#") ? accent : "#3b82f6"}
-                        onChange={(e) => setCustomAccent(e.target.value)}
-                        className="h-8 w-9 rounded border border-border cursor-pointer"
-                      />
-                      <Input
-                        value={customAccent}
-                        onChange={(e) => setCustomAccent(e.target.value)}
-                        placeholder="#2563eb"
-                        className="text-xs h-8"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label className="text-[11px]">Text Color</Label>
-                    <div className="flex gap-1.5 items-center">
-                      <input
-                        type="color"
-                        value={customTextColor || "#1a1a1a"}
-                        onChange={(e) => setCustomTextColor(e.target.value)}
-                        className="h-8 w-9 rounded border border-border cursor-pointer"
-                      />
-                      <Input
-                        value={customTextColor}
-                        onChange={(e) => setCustomTextColor(e.target.value)}
-                        placeholder="#1a1a1a"
-                        className="text-xs h-8"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label className="text-[11px]">Border Color</Label>
-                    <div className="flex gap-1.5 items-center">
-                      <input
-                        type="color"
-                        value={customBorderColor || "#cccccc"}
-                        onChange={(e) => setCustomBorderColor(e.target.value)}
-                        className="h-8 w-9 rounded border border-border cursor-pointer"
-                      />
-                      <Input
-                        value={customBorderColor}
-                        onChange={(e) => setCustomBorderColor(e.target.value)}
-                        placeholder="#cccccc"
-                        className="text-xs h-8"
-                      />
-                    </div>
-                  </div>
-                </div>
-
-                {/* Typography controls */}
-                <div className="grid grid-cols-2 gap-3 pt-2 border-t border-border/80">
-                  <div className="space-y-1">
-                    <div className="flex justify-between text-[11px]">
-                      <Label className="text-[11px]">Font Size</Label>
-                      <span className="text-muted-foreground">{customFontSize}px</span>
-                    </div>
-                    <input
-                      type="range"
-                      min={8}
-                      max={14}
-                      step={0.5}
-                      value={customFontSize}
-                      onChange={(e) => setCustomFontSize(Number(e.target.value))}
-                      className="w-full accent-primary h-1.5 cursor-pointer"
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label className="text-[11px]">Font Family</Label>
-                    <Select value={customFontFamily} onValueChange={setCustomFontFamily}>
-                      <SelectTrigger className="h-8 text-xs">
-                        <SelectValue placeholder="Theme Default" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="default">Theme Default</SelectItem>
-                        <SelectItem value="'Inter', 'Segoe UI', sans-serif">Inter (Modern Clean)</SelectItem>
-                        <SelectItem value="'Georgia', 'Times New Roman', serif">Georgia (Executive Serif)</SelectItem>
-                        <SelectItem value="'Arial', 'Helvetica', sans-serif">Arial (Standard Sans)</SelectItem>
-                        <SelectItem value="'Fira Code', monospace">Fira Code (Tech Mono)</SelectItem>
-                        <SelectItem value="'Garamond', serif">Garamond (Classic)</SelectItem>
-                        <SelectItem value="'Trebuchet MS', sans-serif">Trebuchet MS</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
-                {(customAccent || customTextColor || customBorderColor || customFontFamily) && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setCustomAccent("");
-                      setCustomTextColor("");
-                      setCustomBorderColor("");
-                      setCustomFontFamily("");
-                    }}
-                    className="text-xs h-7 text-muted-foreground"
-                    type="button"
-                  >
-                    Reset to Theme Defaults
-                  </Button>
-                )}
-              </div>
-            </Section>
-
-            {/* Personal Information */}
-            <Section title="Personal Information">
-              <Input placeholder="Full Name" value={data.name} onChange={(e) => update("name", e.target.value)} />
-              <div className="grid sm:grid-cols-2 gap-3">
-                <Input placeholder="Email Address" type="email" value={data.email} onChange={(e) => update("email", e.target.value)} />
-                <Input placeholder="Phone Number" value={data.phone} onChange={(e) => update("phone", e.target.value)} />
-              </div>
-              <Input placeholder="Location (City, State / Country)" value={data.location} onChange={(e) => update("location", e.target.value)} />
-            </Section>
-
-            {/* Section Order & Visibility Manager */}
-            <Section
-              title="Section Order & Visibility"
-              subtitle="Reorder sections with Up/Down arrows or toggle eye to show/hide sections"
-            >
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {sectionOrder.map((key, index) => {
-                  const isHidden = hiddenSections.has(key);
-                  const label = SECTION_TITLES[key] || key;
-                  return (
-                    <div
-                      key={key}
-                      className={`flex items-center justify-between p-2 rounded-xl border text-xs transition-all ${
-                        isHidden ? "bg-muted/30 border-dashed border-border/80 text-muted-foreground" : "bg-card border-border shadow-xs"
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5 truncate">
-                        <span className="font-mono text-[10px] text-muted-foreground w-4">{index + 1}.</span>
-                        <span className={`truncate font-medium ${isHidden ? "line-through opacity-70" : "text-foreground"}`}>
-                          {label}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-0.5 shrink-0">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          disabled={index === 0}
-                          onClick={() => moveSection(key, "up")}
-                          className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground disabled:opacity-30"
-                          title="Move Up"
-                        >
-                          <ChevronUp className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          disabled={index === sectionOrder.length - 1}
-                          onClick={() => moveSection(key, "down")}
-                          className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground disabled:opacity-30"
-                          title="Move Down"
-                        >
-                          <ChevronDown className="h-3.5 w-3.5" />
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => toggleSectionVisibility(key)}
-                          className={`h-6 w-6 p-0 ${isHidden ? "text-amber-500 hover:text-amber-600" : "text-muted-foreground hover:text-foreground"}`}
-                          title={isHidden ? "Show Section" : "Hide Section"}
-                        >
-                          {isHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-                        </Button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </Section>
-
-            {/* Dynamic Ordered Sections */}
-            {sectionOrder.map((key, index) => {
-              const isFirst = index === 0;
-              const isLast = index === sectionOrder.length - 1;
-              const isHidden = hiddenSections.has(key);
-
-              if (key === "summary") {
+      {/* Main Two-Column SaaS Studio */}
+      <div className="flex-1 container mx-auto px-4 py-6 max-w-[1440px]">
+        <div className="grid lg:grid-cols-12 gap-6 items-start">
+          {/* LEFT WORKSPACE: Segmented Studio Controls */}
+          <div
+            className={`lg:col-span-5 xl:col-span-5 flex flex-col gap-4 ${
+              mobileView !== "editor" ? "hidden lg:flex" : "flex"
+            }`}
+          >
+            {/* Studio Sub-Navigation */}
+            <div className="glass-panel rounded-2xl p-1.5 grid grid-cols-3 gap-1">
+              {[
+                { id: "content" as const, label: "Content", icon: FileText },
+                { id: "design" as const, label: "Design & Order", icon: Palette },
+                { id: "ats" as const, label: "ATS Score", icon: Target },
+              ].map((tab) => {
+                const Icon = tab.icon;
+                const active = studioTab === tab.id;
                 return (
-                  <Section
-                    key="summary"
-                    title="Professional Summary"
-                    sectionKey="summary"
-                    isHidden={isHidden}
-                    isFirst={isFirst}
-                    isLast={isLast}
-                    onMoveUp={() => moveSection("summary", "up")}
-                    onMoveDown={() => moveSection("summary", "down")}
-                    onToggleVisibility={() => toggleSectionVisibility("summary")}
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setStudioTab(tab.id)}
+                    className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-medium transition-all ${
+                      active
+                        ? "hero-gradient text-primary-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Scrollable Editor Body */}
+            <div className="space-y-4 lg:max-h-[calc(100vh-14.5rem)] lg:overflow-y-auto pr-1 pb-6">
+              {studioTab === "content" && (
+                <>
+                  {/* Personal Details & Target Role */}
+                  <StudioCard
+                    title="Personal Details"
+                    subtitle="Header contact information and target job title"
+                    icon={User}
+                  >
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Full Name</Label>
+                        <Input
+                          placeholder="John Doe"
+                          value={data.name}
+                          onChange={(e) => update("name", e.target.value)}
+                          className="h-9 text-sm bg-background/60"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Target Job Title</Label>
+                        <Input
+                          placeholder="e.g. Senior Software Engineer"
+                          value={data.targetJobTitle || ""}
+                          onChange={(e) => update("targetJobTitle", e.target.value)}
+                          className="h-9 text-sm bg-background/60"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid sm:grid-cols-3 gap-3">
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Email</Label>
+                        <Input
+                          placeholder="you@example.com"
+                          type="email"
+                          value={data.email}
+                          onChange={(e) => update("email", e.target.value)}
+                          className="h-9 text-xs bg-background/60"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Phone</Label>
+                        <Input
+                          placeholder="+1 (555) 123-4567"
+                          value={data.phone}
+                          onChange={(e) => update("phone", e.target.value)}
+                          className="h-9 text-xs bg-background/60"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <Label className="text-[11px] text-muted-foreground">Location</Label>
+                        <Input
+                          placeholder="San Francisco, CA"
+                          value={data.location}
+                          onChange={(e) => update("location", e.target.value)}
+                          className="h-9 text-xs bg-background/60"
+                        />
+                      </div>
+                    </div>
+                  </StudioCard>
+
+                  {/* Portfolio & Profile Links */}
+                  <StudioCard
+                    title="Online Profiles & Auto-Fill"
+                    subtitle="Links shown in your resume header or used for link extraction"
+                    icon={Globe}
+                  >
+                    <div className="grid sm:grid-cols-2 gap-2.5">
+                      <Input
+                        placeholder="LinkedIn URL"
+                        value={data.linkedin}
+                        onChange={(e) => update("linkedin", e.target.value)}
+                        className="h-9 text-xs bg-background/60"
+                      />
+                      <Input
+                        placeholder="GitHub URL"
+                        value={data.github}
+                        onChange={(e) => update("github", e.target.value)}
+                        className="h-9 text-xs bg-background/60"
+                      />
+                      <Input
+                        placeholder="Portfolio URL"
+                        value={data.portfolio}
+                        onChange={(e) => update("portfolio", e.target.value)}
+                        className="h-9 text-xs bg-background/60"
+                      />
+                      <Input
+                        placeholder="Personal Website URL"
+                        value={data.website}
+                        onChange={(e) => update("website", e.target.value)}
+                        className="h-9 text-xs bg-background/60"
+                      />
+                    </div>
+                    <Button
+                      onClick={handleAutoFill}
+                      disabled={isImporting}
+                      variant="outline"
+                      size="sm"
+                      className="w-full gap-2 rounded-xl h-9 text-xs"
+                      type="button"
+                    >
+                      {isImporting ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Extracting profile details...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="h-3.5 w-3.5 text-primary" /> Auto-Fill from Profile Links
+                        </>
+                      )}
+                    </Button>
+                  </StudioCard>
+
+                  {/* Dynamic Ordered Content Sections */}
+                  {sectionOrder.map((key, index) => {
+                    const isFirst = index === 0;
+                    const isLast = index === sectionOrder.length - 1;
+                    const isHidden = hiddenSections.has(key);
+
+                    if (key === "summary") {
+                      return (
+                        <StudioCard
+                          key="summary"
+                          title="Professional Summary"
+                          icon={FileText}
+                          isHidden={isHidden}
+                          isFirst={isFirst}
+                          isLast={isLast}
+                          onMoveUp={() => moveSection("summary", "up")}
+                          onMoveDown={() => moveSection("summary", "down")}
+                          onToggleVisibility={() => toggleSectionVisibility("summary")}
+                          action={
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={handleOpenAiSummary}
+                              className="h-7 text-[11px] text-primary gap-1 px-2"
+                              type="button"
+                            >
+                              <Sparkles className="h-3 w-3" /> AI Draft
+                            </Button>
+                          }
+                        >
+                          <Textarea
+                            placeholder="Write a concise 3–4 sentence summary highlighting years of experience, domain expertise, and quantifiable achievements..."
+                            value={data.summary}
+                            onChange={(e) => update("summary", e.target.value)}
+                            rows={3}
+                            className="text-xs leading-relaxed bg-background/60"
+                          />
+                        </StudioCard>
+                      );
+                    }
+
+                    if (key === "skills") {
+                      return (
+                        <StudioCard
+                          key="skills"
+                          title="Technical & Core Skills"
+                          subtitle="Comma-separated competencies"
+                          icon={Wrench}
+                          isHidden={isHidden}
+                          isFirst={isFirst}
+                          isLast={isLast}
+                          onMoveUp={() => moveSection("skills", "up")}
+                          onMoveDown={() => moveSection("skills", "down")}
+                          onToggleVisibility={() => toggleSectionVisibility("skills")}
+                        >
+                          <Textarea
+                            placeholder="React, TypeScript, Python, FastAPI, PostgreSQL, AWS, Docker..."
+                            value={data.skills}
+                            onChange={(e) => update("skills", e.target.value)}
+                            rows={2}
+                            className="text-xs bg-background/60"
+                          />
+                        </StudioCard>
+                      );
+                    }
+
+                    if (key === "experience") {
+                      return (
+                        <StudioCard
+                          key="experience"
+                          title="Work Experience"
+                          icon={Briefcase}
+                          isHidden={isHidden}
+                          isFirst={isFirst}
+                          isLast={isLast}
+                          onMoveUp={() => moveSection("experience", "up")}
+                          onMoveDown={() => moveSection("experience", "down")}
+                          onToggleVisibility={() => toggleSectionVisibility("experience")}
+                        >
+                          <div className="space-y-3">
+                            {data.experience.map((exp, i) => (
+                              <div
+                                key={i}
+                                className="p-3.5 bg-background/60 border border-border/80 rounded-xl space-y-2.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                                    Role #{i + 1}
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => handleEnhanceExperience(i)}
+                                      disabled={enhancingIndex?.type === "exp" && enhancingIndex?.index === i}
+                                      className="h-7 text-[11px] gap-1 text-primary hover:text-primary px-2"
+                                      type="button"
+                                    >
+                                      {enhancingIndex?.type === "exp" && enhancingIndex?.index === i ? (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      ) : (
+                                        <Wand2 className="h-3 w-3" />
+                                      )}
+                                      Enhance
+                                    </Button>
+                                    <button
+                                      onClick={() => removeList("experience", i)}
+                                      className="p-1 text-muted-foreground hover:text-destructive transition-colors"
+                                      type="button"
+                                      aria-label="Remove experience"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+
+                                <div className="grid sm:grid-cols-2 gap-2">
+                                  <Input
+                                    placeholder="Job Title"
+                                    value={exp.role}
+                                    onChange={(e) => updateList("experience", i, "role", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                  <Input
+                                    placeholder="Company"
+                                    value={exp.company}
+                                    onChange={(e) => updateList("experience", i, "company", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
+                                <Input
+                                  placeholder="Dates (e.g. Jan 2022 – Present)"
+                                  value={exp.period}
+                                  onChange={(e) => updateList("experience", i, "period", e.target.value)}
+                                  className="h-8 text-xs"
+                                />
+                                <Textarea
+                                  placeholder="• Quantified achievements starting with strong action verbs..."
+                                  value={exp.desc}
+                                  onChange={(e) => updateList("experience", i, "desc", e.target.value)}
+                                  rows={3}
+                                  className="text-xs leading-relaxed"
+                                />
+                              </div>
+                            ))}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={addExperience}
+                              className="w-full gap-1.5 rounded-xl text-xs h-8"
+                              type="button"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Add Experience
+                            </Button>
+                          </div>
+                        </StudioCard>
+                      );
+                    }
+
+                    if (key === "projects") {
+                      return (
+                        <StudioCard
+                          key="projects"
+                          title="Projects"
+                          icon={FolderGit2}
+                          isHidden={isHidden}
+                          isFirst={isFirst}
+                          isLast={isLast}
+                          onMoveUp={() => moveSection("projects", "up")}
+                          onMoveDown={() => moveSection("projects", "down")}
+                          onToggleVisibility={() => toggleSectionVisibility("projects")}
+                        >
+                          <div className="space-y-3">
+                            {data.projects.map((proj, i) => (
+                              <div
+                                key={i}
+                                className="p-3.5 bg-background/60 border border-border/80 rounded-xl space-y-2.5"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                                    Project #{i + 1}
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    <Button
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => handleEnhanceProject(i)}
+                                      disabled={enhancingIndex?.type === "proj" && enhancingIndex?.index === i}
+                                      className="h-7 text-[11px] gap-1 text-primary hover:text-primary px-2"
+                                      type="button"
+                                    >
+                                      {enhancingIndex?.type === "proj" && enhancingIndex?.index === i ? (
+                                        <Loader2 className="h-3 w-3 animate-spin" />
+                                      ) : (
+                                        <Wand2 className="h-3 w-3" />
+                                      )}
+                                      Enhance
+                                    </Button>
+                                    <button
+                                      onClick={() => removeList("projects", i)}
+                                      className="p-1 text-muted-foreground hover:text-destructive transition-colors"
+                                      type="button"
+                                      aria-label="Remove project"
+                                    >
+                                      <Trash2 className="h-3.5 w-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                                <div className="grid sm:grid-cols-2 gap-2">
+                                  <Input
+                                    placeholder="Project Name"
+                                    value={proj.name}
+                                    onChange={(e) => updateList("projects", i, "name", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                  <Input
+                                    placeholder="Tech Stack"
+                                    value={proj.tech}
+                                    onChange={(e) => updateList("projects", i, "tech", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
+                                <Textarea
+                                  placeholder="Key outcome and architecture..."
+                                  value={proj.desc}
+                                  onChange={(e) => updateList("projects", i, "desc", e.target.value)}
+                                  rows={2}
+                                  className="text-xs leading-relaxed"
+                                />
+                              </div>
+                            ))}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={addProject}
+                              className="w-full gap-1.5 rounded-xl text-xs h-8"
+                              type="button"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Add Project
+                            </Button>
+                          </div>
+                        </StudioCard>
+                      );
+                    }
+
+                    if (key === "education") {
+                      return (
+                        <StudioCard
+                          key="education"
+                          title="Education"
+                          icon={GraduationCap}
+                          isHidden={isHidden}
+                          isFirst={isFirst}
+                          isLast={isLast}
+                          onMoveUp={() => moveSection("education", "up")}
+                          onMoveDown={() => moveSection("education", "down")}
+                          onToggleVisibility={() => toggleSectionVisibility("education")}
+                        >
+                          <div className="space-y-3">
+                            {data.education.map((edu, i) => (
+                              <div
+                                key={i}
+                                className="p-3.5 bg-background/60 border border-border/80 rounded-xl space-y-2 relative"
+                              >
+                                <div className="flex items-center justify-between">
+                                  <span className="text-[11px] font-semibold text-muted-foreground uppercase tracking-wider">
+                                    Education #{i + 1}
+                                  </span>
+                                  <button
+                                    onClick={() => removeList("education", i)}
+                                    className="text-muted-foreground hover:text-destructive transition-colors"
+                                    type="button"
+                                    aria-label="Remove education"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                                <Input
+                                  placeholder="School / University"
+                                  value={edu.school}
+                                  onChange={(e) => updateList("education", i, "school", e.target.value)}
+                                  className="h-8 text-xs"
+                                />
+                                <div className="grid sm:grid-cols-2 gap-2">
+                                  <Input
+                                    placeholder="Degree & Major"
+                                    value={edu.degree}
+                                    onChange={(e) => updateList("education", i, "degree", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                  <Input
+                                    placeholder="Year (e.g. 2023)"
+                                    value={edu.year}
+                                    onChange={(e) => updateList("education", i, "year", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={addEducation}
+                              className="w-full gap-1.5 rounded-xl text-xs h-8"
+                              type="button"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Add Education
+                            </Button>
+                          </div>
+                        </StudioCard>
+                      );
+                    }
+
+                    if (key === "certifications") {
+                      return (
+                        <StudioCard
+                          key="certifications"
+                          title="Certifications"
+                          icon={Award}
+                          isHidden={isHidden}
+                          isFirst={isFirst}
+                          isLast={isLast}
+                          onMoveUp={() => moveSection("certifications", "up")}
+                          onMoveDown={() => moveSection("certifications", "down")}
+                          onToggleVisibility={() => toggleSectionVisibility("certifications")}
+                        >
+                          <div className="space-y-2.5">
+                            {(data.certifications || []).map((cert, i) => (
+                              <div
+                                key={i}
+                                className="p-3 bg-background/60 border border-border/80 rounded-xl space-y-2 relative"
+                              >
+                                <button
+                                  onClick={() => removeList("certifications", i)}
+                                  className="absolute top-2.5 right-2.5 text-muted-foreground hover:text-destructive"
+                                  type="button"
+                                  aria-label="Remove certification"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                                <Input
+                                  placeholder="Certification Title"
+                                  value={cert.name}
+                                  onChange={(e) => updateList("certifications", i, "name", e.target.value)}
+                                  className="h-8 text-xs pr-7"
+                                />
+                                <div className="grid sm:grid-cols-2 gap-2">
+                                  <Input
+                                    placeholder="Issuer"
+                                    value={cert.issuer}
+                                    onChange={(e) => updateList("certifications", i, "issuer", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                  <Input
+                                    placeholder="Year"
+                                    value={cert.year}
+                                    onChange={(e) => updateList("certifications", i, "year", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
+                              </div>
+                            ))}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={addCertification}
+                              className="w-full gap-1.5 rounded-xl text-xs h-8"
+                              type="button"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Add Certification
+                            </Button>
+                          </div>
+                        </StudioCard>
+                      );
+                    }
+
+                    if (key === "languages") {
+                      return (
+                        <StudioCard
+                          key="languages"
+                          title="Languages"
+                          icon={Languages}
+                          isHidden={isHidden}
+                          isFirst={isFirst}
+                          isLast={isLast}
+                          onMoveUp={() => moveSection("languages", "up")}
+                          onMoveDown={() => moveSection("languages", "down")}
+                          onToggleVisibility={() => toggleSectionVisibility("languages")}
+                        >
+                          <div className="space-y-2.5">
+                            {(data.languages || []).map((lang, i) => (
+                              <div key={i} className="flex gap-2 items-center">
+                                <Input
+                                  placeholder="Language"
+                                  value={lang.language}
+                                  onChange={(e) => updateList("languages", i, "language", e.target.value)}
+                                  className="h-8 text-xs"
+                                />
+                                <Input
+                                  placeholder="Proficiency"
+                                  value={lang.proficiency}
+                                  onChange={(e) => updateList("languages", i, "proficiency", e.target.value)}
+                                  className="h-8 text-xs"
+                                />
+                                <button
+                                  onClick={() => removeList("languages", i)}
+                                  className="p-1.5 text-muted-foreground hover:text-destructive"
+                                  type="button"
+                                  aria-label="Remove language"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </div>
+                            ))}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={addLanguage}
+                              className="w-full gap-1.5 rounded-xl text-xs h-8"
+                              type="button"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Add Language
+                            </Button>
+                          </div>
+                        </StudioCard>
+                      );
+                    }
+
+                    return null;
+                  })}
+                </>
+              )}
+
+              {studioTab === "design" && (
+                <>
+                  {/* Quick Template Selector */}
+                  <StudioCard
+                    title="Resume Template"
+                    subtitle="Switch ATS layouts without losing any content"
+                    icon={LayoutTemplate}
                     action={
-                      <Button size="sm" variant="ghost" onClick={handleOpenAiSummary} className="h-7 text-xs text-primary gap-1">
-                        <Sparkles className="h-3.5 w-3.5" /> AI Summary Generator
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-xs text-primary"
+                        onClick={() => setTemplatePickerOpen(true)}
+                      >
+                        View Gallery
                       </Button>
                     }
                   >
-                    <Textarea
-                      placeholder="Write a compelling executive summary highlighting your core skills, years of experience, and quantifiable impacts..."
-                      value={data.summary}
-                      onChange={(e) => update("summary", e.target.value)}
-                      rows={3}
-                      className="text-sm leading-relaxed"
-                    />
-                  </Section>
-                );
-              }
-
-              if (key === "skills") {
-                return (
-                  <Section
-                    key="skills"
-                    title="Technical & Core Skills"
-                    subtitle="List comma-separated skills (e.g. React, Python, AWS, Docker)"
-                    sectionKey="skills"
-                    isHidden={isHidden}
-                    isFirst={isFirst}
-                    isLast={isLast}
-                    onMoveUp={() => moveSection("skills", "up")}
-                    onMoveDown={() => moveSection("skills", "down")}
-                    onToggleVisibility={() => toggleSectionVisibility("skills")}
-                  >
-                    <Textarea
-                      placeholder="React, TypeScript, Node.js, Python, PostgreSQL, AWS, Docker, Git, CI/CD..."
-                      value={data.skills}
-                      onChange={(e) => update("skills", e.target.value)}
-                      rows={2}
-                      className="text-sm"
-                    />
-                  </Section>
-                );
-              }
-
-              if (key === "experience") {
-                return (
-                  <Section
-                    key="experience"
-                    title="Work Experience"
-                    sectionKey="experience"
-                    isHidden={isHidden}
-                    isFirst={isFirst}
-                    isLast={isLast}
-                    onMoveUp={() => moveSection("experience", "up")}
-                    onMoveDown={() => moveSection("experience", "down")}
-                    onToggleVisibility={() => toggleSectionVisibility("experience")}
-                  >
-                    <div className="space-y-4">
-                      {data.experience.map((exp, i) => (
-                        <div key={i} className="p-4 bg-muted/40 border border-border rounded-xl space-y-3 relative group">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-muted-foreground">Position #{i + 1}</span>
-                            <div className="flex items-center gap-1">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => handleEnhanceExperience(i)}
-                                disabled={enhancingIndex?.type === "exp" && enhancingIndex?.index === i}
-                                className="h-7 text-[11px] gap-1 text-primary hover:text-primary"
-                                type="button"
-                              >
-                                {enhancingIndex?.type === "exp" && enhancingIndex?.index === i ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Wand2 className="h-3.5 w-3.5" />
-                                )}
-                                Enhance with AI
-                              </Button>
-                              <button
-                                onClick={() => removeList("experience", i)}
-                                className="p-1 text-muted-foreground hover:text-destructive transition-colors"
-                                type="button"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
+                    <div className="grid grid-cols-2 gap-2">
+                      {primaryTemplates.map((tpl) => {
+                        const active = theme === tpl.id;
+                        return (
+                          <button
+                            key={tpl.id}
+                            type="button"
+                            onClick={() => selectTheme(tpl.id)}
+                            className={`p-2.5 rounded-xl border text-left transition-all flex items-center gap-2 ${
+                              active
+                                ? "border-primary bg-primary/10 text-foreground shadow-xs"
+                                : "border-border/80 bg-background/50 hover:bg-muted/60 text-muted-foreground hover:text-foreground"
+                            }`}
+                          >
+                            <span
+                              className="h-3 w-3 rounded-full shrink-0"
+                              style={{ backgroundColor: tpl.accent }}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-xs font-semibold truncate text-foreground">
+                                {tpl.label}
+                              </p>
+                              <p className="text-[10px] text-muted-foreground capitalize">
+                                {tpl.category}
+                              </p>
                             </div>
-                          </div>
-
-                          <div className="grid sm:grid-cols-2 gap-3">
-                            <Input placeholder="Company / Organization" value={exp.company} onChange={(e) => updateList("experience", i, "company", e.target.value)} />
-                            <Input placeholder="Role / Job Title" value={exp.role} onChange={(e) => updateList("experience", i, "role", e.target.value)} />
-                          </div>
-                          <Input placeholder="Period (e.g. 2021 - Present or Jan 2020 - Dec 2022)" value={exp.period} onChange={(e) => updateList("experience", i, "period", e.target.value)} />
-                          <Textarea
-                            placeholder="• Bullet points describing responsibilities and achievements..."
-                            value={exp.desc}
-                            onChange={(e) => updateList("experience", i, "desc", e.target.value)}
-                            rows={3}
-                            className="text-xs font-mono"
-                          />
-                        </div>
-                      ))}
-                      <Button variant="outline" size="sm" onClick={addExperience} className="w-full gap-1.5" type="button">
-                        <Plus className="h-4 w-4" /> Add Experience Position
-                      </Button>
+                          </button>
+                        );
+                      })}
                     </div>
-                  </Section>
-                );
-              }
+                  </StudioCard>
 
-              if (key === "education") {
-                return (
-                  <Section
-                    key="education"
-                    title="Education"
-                    sectionKey="education"
-                    isHidden={isHidden}
-                    isFirst={isFirst}
-                    isLast={isLast}
-                    onMoveUp={() => moveSection("education", "up")}
-                    onMoveDown={() => moveSection("education", "down")}
-                    onToggleVisibility={() => toggleSectionVisibility("education")}
+                  {/* Palette & Typography */}
+                  <StudioCard
+                    title="Color Palette & Typography"
+                    subtitle="Fine-tune accent, contrast, font size, and typeface"
+                    icon={Sliders}
                   >
                     <div className="space-y-4">
-                      {data.education.map((edu, i) => (
-                        <div key={i} className="p-4 bg-muted/40 border border-border rounded-xl space-y-3 relative group">
-                          <div className="flex items-center justify-between">
-                            <span className="text-xs font-semibold text-muted-foreground">Education #{i + 1}</span>
+                      <div>
+                        <Label className="text-[11px] text-muted-foreground mb-2 block">
+                          Curated Palettes
+                        </Label>
+                        <div className="flex flex-wrap gap-1.5">
+                          {colorPresets.map((preset) => (
                             <button
-                              onClick={() => removeList("education", i)}
-                              className="text-muted-foreground hover:text-destructive transition-colors"
+                              key={preset.name}
+                              onClick={() => {
+                                setCustomAccent(preset.accent);
+                                setCustomTextColor(preset.text);
+                                setCustomBorderColor(preset.border);
+                                setSaveStatus("Unsaved Changes");
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg border border-border/80 bg-background/60 text-[11px] font-medium flex items-center gap-1.5 hover:bg-muted transition-all"
                               type="button"
                             >
-                              <Trash2 className="h-4 w-4" />
+                              <span
+                                className="h-2.5 w-2.5 rounded-full shrink-0"
+                                style={{ backgroundColor: preset.accent }}
+                              />
+                              {preset.name}
                             </button>
-                          </div>
-                          <Input placeholder="School / University Name" value={edu.school} onChange={(e) => updateList("education", i, "school", e.target.value)} />
-                          <div className="grid sm:grid-cols-2 gap-3">
-                            <Input placeholder="Degree & Major (e.g. B.S. Computer Science)" value={edu.degree} onChange={(e) => updateList("education", i, "degree", e.target.value)} />
-                            <Input placeholder="Graduation Year (e.g. 2022)" value={edu.year} onChange={(e) => updateList("education", i, "year", e.target.value)} />
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2.5">
+                        <div className="space-y-1">
+                          <Label className="text-[11px]">Accent</Label>
+                          <div className="flex gap-1.5 items-center">
+                            <input
+                              type="color"
+                              value={accent.startsWith("#") ? accent : "#2563eb"}
+                              onChange={(e) => {
+                                setCustomAccent(e.target.value);
+                                setSaveStatus("Unsaved Changes");
+                              }}
+                              className="h-8 w-8 rounded-lg border border-border cursor-pointer bg-transparent shrink-0"
+                            />
+                            <Input
+                              value={customAccent}
+                              onChange={(e) => {
+                                setCustomAccent(e.target.value);
+                                setSaveStatus("Unsaved Changes");
+                              }}
+                              placeholder="#2563eb"
+                              className="text-[11px] h-8 px-2"
+                            />
                           </div>
                         </div>
-                      ))}
-                      <Button variant="outline" size="sm" onClick={addEducation} className="w-full gap-1.5" type="button">
-                        <Plus className="h-4 w-4" /> Add Education
-                      </Button>
-                    </div>
-                  </Section>
-                );
-              }
 
-              if (key === "projects") {
-                return (
-                  <Section
-                    key="projects"
-                    title="Projects"
-                    sectionKey="projects"
-                    isHidden={isHidden}
-                    isFirst={isFirst}
-                    isLast={isLast}
-                    onMoveUp={() => moveSection("projects", "up")}
-                    onMoveDown={() => moveSection("projects", "down")}
-                    onToggleVisibility={() => toggleSectionVisibility("projects")}
-                  >
-                    <div className="space-y-4">
-                      {data.projects.map((proj, i) => (
-                        <div key={i} className="p-4 bg-muted/40 border border-border rounded-xl space-y-3 relative group">
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-muted-foreground">Project #{i + 1}</span>
-                            <div className="flex items-center gap-1">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={() => handleEnhanceProject(i)}
-                                disabled={enhancingIndex?.type === "proj" && enhancingIndex?.index === i}
-                                className="h-7 text-[11px] gap-1 text-primary hover:text-primary"
-                                type="button"
-                              >
-                                {enhancingIndex?.type === "proj" && enhancingIndex?.index === i ? (
-                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                                ) : (
-                                  <Wand2 className="h-3.5 w-3.5" />
-                                )}
-                                Enhance with AI
-                              </Button>
-                              <button
-                                onClick={() => removeList("projects", i)}
-                                className="p-1 text-muted-foreground hover:text-destructive transition-colors"
-                                type="button"
-                              >
-                                <Trash2 className="h-4 w-4" />
-                              </button>
-                            </div>
+                        <div className="space-y-1">
+                          <Label className="text-[11px]">Text</Label>
+                          <div className="flex gap-1.5 items-center">
+                            <input
+                              type="color"
+                              value={customTextColor || "#0f172a"}
+                              onChange={(e) => {
+                                setCustomTextColor(e.target.value);
+                                setSaveStatus("Unsaved Changes");
+                              }}
+                              className="h-8 w-8 rounded-lg border border-border cursor-pointer bg-transparent shrink-0"
+                            />
+                            <Input
+                              value={customTextColor}
+                              onChange={(e) => {
+                                setCustomTextColor(e.target.value);
+                                setSaveStatus("Unsaved Changes");
+                              }}
+                              placeholder="#0f172a"
+                              className="text-[11px] h-8 px-2"
+                            />
                           </div>
-                          <Input placeholder="Project Name" value={proj.name} onChange={(e) => updateList("projects", i, "name", e.target.value)} />
-                          <Input placeholder="Tech Stack (e.g. Next.js, Python, PostgreSQL)" value={proj.tech} onChange={(e) => updateList("projects", i, "tech", e.target.value)} />
-                          <Textarea
-                            placeholder="Description of the project and impact..."
-                            value={proj.desc}
-                            onChange={(e) => updateList("projects", i, "desc", e.target.value)}
-                            rows={2}
-                            className="text-xs font-mono"
+                        </div>
+
+                        <div className="space-y-1">
+                          <Label className="text-[11px]">Borders</Label>
+                          <div className="flex gap-1.5 items-center">
+                            <input
+                              type="color"
+                              value={customBorderColor || "#cbd5e1"}
+                              onChange={(e) => {
+                                setCustomBorderColor(e.target.value);
+                                setSaveStatus("Unsaved Changes");
+                              }}
+                              className="h-8 w-8 rounded-lg border border-border cursor-pointer bg-transparent shrink-0"
+                            />
+                            <Input
+                              value={customBorderColor}
+                              onChange={(e) => {
+                                setCustomBorderColor(e.target.value);
+                                setSaveStatus("Unsaved Changes");
+                              }}
+                              placeholder="#cbd5e1"
+                              className="text-[11px] h-8 px-2"
+                            />
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="grid sm:grid-cols-2 gap-4 pt-2 border-t border-border/70">
+                        <div className="space-y-2">
+                          <div className="flex justify-between text-[11px]">
+                            <Label className="text-[11px]">Body Scale</Label>
+                            <span className="text-muted-foreground font-mono">{customFontSize}pt</span>
+                          </div>
+                          <Slider
+                            min={8}
+                            max={13}
+                            step={0.5}
+                            value={[customFontSize]}
+                            onValueChange={(vals) => {
+                              setCustomFontSize(vals[0]);
+                              setSaveStatus("Unsaved Changes");
+                            }}
                           />
                         </div>
-                      ))}
-                      <Button variant="outline" size="sm" onClick={addProject} className="w-full gap-1.5" type="button">
-                        <Plus className="h-4 w-4" /> Add Project
-                      </Button>
-                    </div>
-                  </Section>
-                );
-              }
 
-              if (key === "certifications") {
-                return (
-                  <Section
-                    key="certifications"
-                    title="Certifications"
-                    sectionKey="certifications"
-                    isHidden={isHidden}
-                    isFirst={isFirst}
-                    isLast={isLast}
-                    onMoveUp={() => moveSection("certifications", "up")}
-                    onMoveDown={() => moveSection("certifications", "down")}
-                    onToggleVisibility={() => toggleSectionVisibility("certifications")}
-                  >
-                    <div className="space-y-3">
-                      {(data.certifications || []).map((cert, i) => (
-                        <div key={i} className="p-3 bg-muted/40 border border-border rounded-xl space-y-2 relative">
-                          <button
-                            onClick={() => removeList("certifications", i)}
-                            className="absolute top-2 right-2 text-muted-foreground hover:text-destructive"
-                            type="button"
+                        <div className="space-y-1.5">
+                          <Label className="text-[11px]">Font Family</Label>
+                          <Select
+                            value={customFontFamily || "default"}
+                            onValueChange={(v) => {
+                              setCustomFontFamily(v);
+                              setSaveStatus("Unsaved Changes");
+                            }}
                           >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                          <Input placeholder="Certification Title (e.g. AWS Certified Solutions Architect)" value={cert.name} onChange={(e) => updateList("certifications", i, "name", e.target.value)} />
-                          <div className="grid sm:grid-cols-2 gap-2">
-                            <Input placeholder="Issuer (e.g. Amazon Web Services)" value={cert.issuer} onChange={(e) => updateList("certifications", i, "issuer", e.target.value)} />
-                            <Input placeholder="Year (e.g. 2023)" value={cert.year} onChange={(e) => updateList("certifications", i, "year", e.target.value)} />
+                            <SelectTrigger className="h-8 text-xs">
+                              <SelectValue placeholder="Theme Default" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="default">Theme Default</SelectItem>
+                              <SelectItem value="'Inter', system-ui, sans-serif">Inter (Modern Clean)</SelectItem>
+                              <SelectItem value="'Georgia', 'Times New Roman', serif">Georgia (Executive Serif)</SelectItem>
+                              <SelectItem value="'Arial', 'Helvetica', sans-serif">Arial (ATS Classic)</SelectItem>
+                              <SelectItem value="'Fira Code', monospace">Fira Code (Tech Mono)</SelectItem>
+                              <SelectItem value="'Garamond', serif">Garamond (Editorial)</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+
+                      {(customAccent || customTextColor || customBorderColor || customFontFamily) && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setCustomAccent("");
+                            setCustomTextColor("");
+                            setCustomBorderColor("");
+                            setCustomFontFamily("");
+                            setCustomFontSize(10);
+                          }}
+                          className="text-xs h-7 text-muted-foreground"
+                          type="button"
+                        >
+                          Reset to Template Defaults
+                        </Button>
+                      )}
+                    </div>
+                  </StudioCard>
+
+                  {/* Section Order & Visibility */}
+                  <StudioCard
+                    title="Section Order & Visibility"
+                    subtitle="Reorder sections or toggle visibility in the preview"
+                    icon={Layers}
+                  >
+                    <div className="space-y-2">
+                      {sectionOrder.map((key, index) => {
+                        const isHidden = hiddenSections.has(key);
+                        const label = SECTION_TITLES[key] || key;
+                        return (
+                          <div
+                            key={key}
+                            className={`flex items-center justify-between p-2.5 rounded-xl border text-xs transition-all ${
+                              isHidden
+                                ? "bg-muted/30 border-dashed border-border/80 text-muted-foreground"
+                                : "bg-background/70 border-border/80"
+                            }`}
+                          >
+                            <div className="flex items-center gap-2 truncate">
+                              <span className="font-mono text-[10px] text-muted-foreground w-4">
+                                {index + 1}.
+                              </span>
+                              <span
+                                className={`truncate font-medium ${
+                                  isHidden ? "line-through opacity-70" : "text-foreground"
+                                }`}
+                              >
+                                {label}
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-0.5 shrink-0">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={index === 0}
+                                onClick={() => moveSection(key, "up")}
+                                className="h-7 w-7 p-0"
+                              >
+                                <ChevronUp className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={index === sectionOrder.length - 1}
+                                onClick={() => moveSection(key, "down")}
+                                className="h-7 w-7 p-0"
+                              >
+                                <ChevronDown className="h-3.5 w-3.5" />
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => toggleSectionVisibility(key)}
+                                className={`h-7 w-7 p-0 ${isHidden ? "text-amber-500" : ""}`}
+                              >
+                                {isHidden ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                              </Button>
+                            </div>
                           </div>
-                        </div>
-                      ))}
-                      <Button variant="outline" size="sm" onClick={addCertification} className="w-full gap-1.5" type="button">
-                        <Plus className="h-4 w-4" /> Add Certification
-                      </Button>
+                        );
+                      })}
                     </div>
-                  </Section>
-                );
-              }
+                  </StudioCard>
+                </>
+              )}
 
-              if (key === "languages") {
-                return (
-                  <Section
-                    key="languages"
-                    title="Languages"
-                    sectionKey="languages"
-                    isHidden={isHidden}
-                    isFirst={isFirst}
-                    isLast={isLast}
-                    onMoveUp={() => moveSection("languages", "up")}
-                    onMoveDown={() => moveSection("languages", "down")}
-                    onToggleVisibility={() => toggleSectionVisibility("languages")}
-                  >
-                    <div className="space-y-3">
-                      {(data.languages || []).map((lang, i) => (
-                        <div key={i} className="flex gap-2 items-center">
-                          <Input placeholder="Language (e.g. English)" value={lang.language} onChange={(e) => updateList("languages", i, "language", e.target.value)} />
-                          <Input placeholder="Proficiency (e.g. Fluent, Native)" value={lang.proficiency} onChange={(e) => updateList("languages", i, "proficiency", e.target.value)} />
-                          <button
-                            onClick={() => removeList("languages", i)}
-                            className="p-2 text-muted-foreground hover:text-destructive"
-                            type="button"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ))}
-                      <Button variant="outline" size="sm" onClick={addLanguage} className="w-full gap-1.5" type="button">
-                        <Plus className="h-4 w-4" /> Add Language
-                      </Button>
-                    </div>
-                  </Section>
-                );
-              }
-
-              return null;
-            })}
+              {studioTab === "ats" && <AtsScoreChecker data={data} />}
+            </div>
           </div>
 
-          {/* Right Column: Live Resume Preview + ATS Score Widget */}
-          <div className={`lg:col-span-6 space-y-6 ${mobileTab === "edit" ? "hidden lg:block" : ""}`}>
-            {/* ATS Score Tab (Mobile or Desktop Accordion) */}
-            <div className={`${mobileTab === "preview" ? "hidden lg:block" : ""}`}>
-              <AtsScoreChecker data={data} />
-            </div>
-
-            {/* Resume Preview Canvas Container */}
-            <div className={`space-y-3 ${mobileTab === "ats" ? "hidden lg:block" : ""}`}>
-              {/* Preview Controls Bar */}
-              <div className="flex items-center justify-between px-2 text-xs text-muted-foreground">
-                <div className="flex items-center gap-2">
-                  <span className="font-medium text-foreground">{themeMeta[theme].label} Template</span>
-                  <span>•</span>
-                  <span>A4 Format</span>
-                  <Button
-                    size="sm"
-                    variant={showPageGuides ? "secondary" : "ghost"}
-                    onClick={() => setShowPageGuides((v) => !v)}
-                    className={`h-7 px-2 text-[11px] gap-1.5 ml-1 ${showPageGuides ? "text-primary font-medium border border-primary/20" : "text-muted-foreground"}`}
-                    title="Toggle A4 Page Break Guides"
-                    type="button"
-                  >
-                    <Layers className="h-3.5 w-3.5" />
-                    Page Guides {showPageGuides ? "ON" : "OFF"}
-                  </Button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setZoomLevel((z) => Math.max(50, z - 15))}
-                    className="h-7 w-7 p-0"
-                    type="button"
-                  >
-                    <ZoomOut className="h-3.5 w-3.5" />
-                  </Button>
-                  <span className="text-[11px] font-mono w-10 text-center">{zoomLevel}%</span>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setZoomLevel((z) => Math.min(150, z + 15))}
-                    className="h-7 w-7 p-0"
-                    type="button"
-                  >
-                    <ZoomIn className="h-3.5 w-3.5" />
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setFullscreenOpen(true)}
-                    className="h-7 w-7 p-0 text-primary"
-                    type="button"
-                  >
-                    <Maximize2 className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
+          {/* RIGHT WORKSPACE: Sticky Live A4 Resume Stage */}
+          <div
+            className={`lg:col-span-7 xl:col-span-7 space-y-3 lg:sticky lg:top-[8.5rem] ${
+              mobileView !== "preview" ? "hidden lg:block" : "block"
+            }`}
+          >
+            {/* Preview Controls Bar */}
+            <div className="glass-panel rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-foreground">{themeMeta[theme].label}</span>
+                <span className="hidden sm:inline">•</span>
+                <span className="hidden sm:inline">A4 Portrait (210 × 297 mm)</span>
+                <Button
+                  size="sm"
+                  variant={showPageGuides ? "secondary" : "ghost"}
+                  onClick={() => setShowPageGuides((v) => !v)}
+                  className={`h-7 px-2.5 text-[11px] gap-1.5 rounded-lg ${
+                    showPageGuides ? "text-primary font-medium" : ""
+                  }`}
+                  type="button"
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  Guides {showPageGuides ? "ON" : "OFF"}
+                </Button>
               </div>
 
-              {/* Scrollable Container with Zoom */}
-              <div className="bg-card rounded-2xl card-shadow border border-border p-4 sm:p-6 max-h-[calc(100vh-14rem)] overflow-y-auto flex justify-center">
+              <div className="flex items-center gap-1.5">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setZoomLevel((z) => Math.max(55, z - 10))}
+                  className="h-7 w-7 p-0 rounded-lg"
+                  type="button"
+                  aria-label="Zoom out"
+                >
+                  <ZoomOut className="h-3.5 w-3.5" />
+                </Button>
+                <span className="text-[11px] font-mono w-10 text-center text-foreground">
+                  {zoomLevel}%
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setZoomLevel((z) => Math.min(130, z + 10))}
+                  className="h-7 w-7 p-0 rounded-lg"
+                  type="button"
+                  aria-label="Zoom in"
+                >
+                  <ZoomIn className="h-3.5 w-3.5" />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setFullscreenOpen(true)}
+                  className="h-7 px-2.5 text-[11px] gap-1 rounded-lg ml-1"
+                  type="button"
+                >
+                  <Maximize2 className="h-3.5 w-3.5 text-primary" />
+                  <span className="hidden sm:inline">Fullscreen</span>
+                </Button>
+              </div>
+            </div>
+
+            {/* Drafting Board Paper Canvas */}
+            <div className="glass-card rounded-2xl p-4 sm:p-6 lg:max-h-[calc(100vh-14.5rem)] overflow-auto flex justify-center bg-muted/30">
+              <div
+                style={{
+                  width: `${Math.round(595 * (zoomLevel / 100))}px`,
+                  minWidth: `${Math.round(595 * (zoomLevel / 100))}px`,
+                }}
+                className="transition-all duration-150"
+              >
                 <div
                   id="resume-preview"
-                  className="w-full max-w-[595px] bg-white text-black shadow-md rounded transition-transform origin-top relative"
-                  style={{ transform: `scale(${zoomLevel / 100})`, transformOrigin: "top center" }}
+                  className="w-[595px] bg-white text-black shadow-xl rounded-sm relative origin-top-left"
+                  style={{
+                    transform: `scale(${zoomLevel / 100})`,
+                    transformOrigin: "top left",
+                  }}
                 >
                   {showPageGuides && (
                     <div className="page-break-overlay pointer-events-none absolute inset-0 select-none print:hidden no-export z-20">
                       <div
-                        className="absolute left-0 right-0 border-b-2 border-dashed border-red-500/70 flex items-center justify-end pr-2"
+                        className="absolute left-0 right-0 border-b-2 border-dashed border-rose-500/75 flex items-center justify-end pr-2"
                         style={{ top: "842px" }}
                       >
-                        <span className="bg-red-600/90 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm transform -translate-y-1/2">
-                          Page 1 End (A4)
+                        <span className="bg-rose-600/90 text-white text-[9px] font-semibold px-2 py-0.5 rounded-full shadow-sm -translate-y-1/2">
+                          Page 1 Boundary (A4)
                         </span>
                       </div>
                       <div
-                        className="absolute left-0 right-0 border-b-2 border-dashed border-red-500/70 flex items-center justify-end pr-2"
+                        className="absolute left-0 right-0 border-b-2 border-dashed border-rose-500/75 flex items-center justify-end pr-2"
                         style={{ top: "1684px" }}
                       >
-                        <span className="bg-red-600/90 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm transform -translate-y-1/2">
-                          Page 2 End (A4)
+                        <span className="bg-rose-600/90 text-white text-[9px] font-semibold px-2 py-0.5 rounded-full shadow-sm -translate-y-1/2">
+                          Page 2 Boundary (A4)
                         </span>
                       </div>
                     </div>
@@ -1342,44 +1803,76 @@ const ResumeBuilder = () => {
         </div>
       </div>
 
+      {/* Template Gallery Modal */}
+      <Dialog open={templatePickerOpen} onOpenChange={setTemplatePickerOpen}>
+        <DialogContent className="max-w-5xl max-h-[88vh] overflow-y-auto p-6">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <LayoutTemplate className="h-5 w-5 text-primary" /> Choose a Professional Resume Template
+            </DialogTitle>
+            <DialogDescription>
+              Switch templates anytime — all your content and styling automatically adapt.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-2">
+            {primaryTemplates.map((tpl) => {
+              const active = theme === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => {
+                    selectTheme(tpl.id);
+                    setTemplatePickerOpen(false);
+                  }}
+                  className={`text-left rounded-2xl border overflow-hidden transition-all hover:-translate-y-0.5 ${
+                    active ? "border-primary ring-2 ring-primary/30" : "border-border hover:border-primary/50"
+                  }`}
+                >
+                  <div className="h-44 bg-muted/40 border-b border-border overflow-hidden p-3 flex justify-center">
+                    <div className="w-[595px] origin-top scale-[0.28] shadow rounded-sm bg-white pointer-events-none shrink-0">
+                      <ResumeThemePreview data={data} theme={tpl.id} accent={tpl.accent} />
+                    </div>
+                  </div>
+                  <div className="p-3.5 space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display font-semibold text-sm text-foreground">
+                        {tpl.label}
+                      </span>
+                      {active && <Check className="h-4 w-4 text-primary shrink-0" />}
+                    </div>
+                    <p className="text-[11px] text-primary font-medium">{tpl.bestFor}</p>
+                    <p className="text-[11px] text-muted-foreground line-clamp-2">{tpl.description}</p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* Fullscreen Preview Dialog */}
       <Dialog open={fullscreenOpen} onOpenChange={setFullscreenOpen}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-6">
           <DialogHeader>
-            <DialogTitle className="flex items-center justify-between">
-              <span>Resume Fullscreen Preview</span>
-              <div className="flex gap-2 mr-6">
-                <Button size="sm" variant="outline" onClick={printResume} className="gap-1 text-xs">
-                  <Printer className="h-3.5 w-3.5" /> Print / Save PDF
+            <DialogTitle className="flex flex-wrap items-center justify-between gap-2 pr-6">
+              <span>Fullscreen Resume Preview</span>
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={printResume} className="gap-1.5 text-xs rounded-xl">
+                  <Printer className="h-3.5 w-3.5" /> Print / Vector PDF
                 </Button>
-                <Button size="sm" onClick={() => downloadPDF()} className="gap-1 text-xs">
+                <Button
+                  size="sm"
+                  onClick={() => void downloadPDF(`${slugBase}.pdf`)}
+                  className="gap-1.5 text-xs rounded-xl hero-gradient text-primary-foreground"
+                >
                   <Download className="h-3.5 w-3.5" /> Download PDF
                 </Button>
               </div>
             </DialogTitle>
           </DialogHeader>
-          <div className="flex justify-center p-4 bg-muted/30 rounded-xl">
-            <div className="w-full max-w-[650px] bg-white text-black shadow-lg rounded relative overflow-hidden">
-              {showPageGuides && (
-                <div className="page-break-overlay pointer-events-none absolute inset-0 select-none print:hidden no-export z-20">
-                  <div
-                    className="absolute left-0 right-0 border-b-2 border-dashed border-red-500/70 flex items-center justify-end pr-2"
-                    style={{ top: "842px" }}
-                  >
-                    <span className="bg-red-600/90 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm transform -translate-y-1/2">
-                      Page 1 End (A4)
-                    </span>
-                  </div>
-                  <div
-                    className="absolute left-0 right-0 border-b-2 border-dashed border-red-500/70 flex items-center justify-end pr-2"
-                    style={{ top: "1684px" }}
-                  >
-                    <span className="bg-red-600/90 text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow-sm transform -translate-y-1/2">
-                      Page 2 End (A4)
-                    </span>
-                  </div>
-                </div>
-              )}
+          <div className="flex justify-center p-4 bg-muted/35 rounded-2xl">
+            <div className="w-full max-w-[680px] bg-white text-black shadow-lg rounded-sm relative overflow-hidden">
               <ResumeThemePreview
                 data={data}
                 theme={theme}
@@ -1402,7 +1895,7 @@ const ResumeBuilder = () => {
               <Sparkles className="h-5 w-5 text-primary" /> AI Professional Summary Generator
             </DialogTitle>
             <DialogDescription>
-              Select an AI-crafted executive summary or regenerate options tailored for your target role.
+              Select an ATS-calibrated summary or regenerate tailored options for your target role.
             </DialogDescription>
           </DialogHeader>
 
@@ -1438,7 +1931,7 @@ const ResumeBuilder = () => {
                   onClick={() => {
                     update("summary", opt);
                     setAiSummaryModalOpen(false);
-                    toast.success("Applied AI summary to your resume!");
+                    toast.success("Applied summary to your resume!");
                   }}
                   className="p-3.5 rounded-xl border border-border hover:border-primary bg-card/80 hover:bg-accent/40 cursor-pointer transition-all space-y-2 group"
                 >

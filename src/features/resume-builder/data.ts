@@ -220,23 +220,115 @@ export const demoProfiles: Record<string, { label: string; role: string; data: R
   },
 };
 
+export interface TemplateCatalogItem {
+  id: ResumeTheme;
+  label: string;
+  category: "corporate" | "technical" | "modern" | "traditional";
+  description: string;
+  accent: string;
+  bestFor: string;
+}
+
+export const primaryTemplates: TemplateCatalogItem[] = [
+  {
+    id: "classic",
+    label: "Executive Classic",
+    category: "traditional",
+    description: "Clean single-column serif layout calibrated for enterprise ATS parsers.",
+    accent: "#1e3a8a",
+    bestFor: "All Corporate & General Roles",
+  },
+  {
+    id: "modern",
+    label: "Modern Corporate",
+    category: "corporate",
+    description: "Balanced two-column layout with crisp accent sidebar and high scannability.",
+    accent: "#2563eb",
+    bestFor: "Enterprise, Consulting & Ops",
+  },
+  {
+    id: "software-engineer",
+    label: "Software Engineer",
+    category: "technical",
+    description: "Structured tech stack sidebar paired with high-impact engineering bullets.",
+    accent: "#4338ca",
+    bestFor: "Full-Stack, Backend & DevOps",
+  },
+  {
+    id: "data-scientist",
+    label: "Data & AI / ML",
+    category: "technical",
+    description: "Left-accent ribbon highlighting modeling stacks, research, and metrics.",
+    accent: "#0284c7",
+    bestFor: "Data Science, ML & Analytics",
+  },
+  {
+    id: "management-executive",
+    label: "Executive Leadership",
+    category: "corporate",
+    description: "Career milestone timeline emphasizing P&L ownership and leadership scale.",
+    accent: "#1e40af",
+    bestFor: "Directors, VPs & Product Leads",
+  },
+  {
+    id: "finance-accounting",
+    label: "Wall Street Traditional",
+    category: "traditional",
+    description: "Formal precision layout built for banking, audit, legal, and finance.",
+    accent: "#334155",
+    bestFor: "Finance, Banking & Legal",
+  },
+  {
+    id: "marketing-sales",
+    label: "Growth & Marketing",
+    category: "modern",
+    description: "Crisp executive header with structured campaign cards and growth metrics.",
+    accent: "#ea580c",
+    bestFor: "Marketing, Sales & Partnerships",
+  },
+  {
+    id: "creative-design",
+    label: "Editorial Product",
+    category: "modern",
+    description: "Clean editorial grid showcasing product craft, UX portfolio, and case studies.",
+    accent: "#7c3aed",
+    bestFor: "Product Design, UX & Creative",
+  },
+  {
+    id: "fresher",
+    label: "Graduate / Entry-Level",
+    category: "modern",
+    description: "Education and projects-first structure tailored for new grads and interns.",
+    accent: "#059669",
+    bestFor: "Students, Interns & Junior Devs",
+  },
+  {
+    id: "academic-research",
+    label: "Academic & Research CV",
+    category: "traditional",
+    description: "Scholarly CV format organized for publications, grants, and fellowships.",
+    accent: "#1e293b",
+    bestFor: "PhD, Faculty & Lab Researchers",
+  },
+];
+
 export const themeMeta: Record<ResumeTheme, { label: string; accent: string }> = {
-  classic: { label: "ATS-Friendly Minimal", accent: "hsl(220 60% 35%)" },
-  modern: { label: "Modern Corporate", accent: "hsl(217 91% 50%)" },
-  "software-engineer": { label: "Software Developer / IT", accent: "hsl(240 60% 55%)" },
-  "data-scientist": { label: "Data Science / AI / ML", accent: "hsl(200 80% 45%)" },
-  "marketing-sales": { label: "Marketing & Sales", accent: "hsl(15 85% 50%)" },
-  "finance-accounting": { label: "Finance & Accounting", accent: "hsl(220 40% 25%)" },
-  fresher: { label: "Fresher / Student", accent: "hsl(160 60% 40%)" },
-  "creative-design": { label: "Creative / Design", accent: "hsl(285 75% 55%)" },
-  "management-executive": { label: "Management / Executive", accent: "hsl(225 65% 30%)" },
-  "academic-research": { label: "Academic / Research", accent: "hsl(210 25% 35%)" },
+  classic: { label: "Executive Classic", accent: "#1e3a8a" },
+  modern: { label: "Modern Corporate", accent: "#2563eb" },
+  "software-engineer": { label: "Software Engineer", accent: "#4338ca" },
+  "data-scientist": { label: "Data & AI / ML", accent: "#0284c7" },
+  "marketing-sales": { label: "Growth & Marketing", accent: "#ea580c" },
+  "finance-accounting": { label: "Wall Street Traditional", accent: "#334155" },
+  fresher: { label: "Graduate / Entry-Level", accent: "#059669" },
+  "creative-design": { label: "Editorial Product", accent: "#7c3aed" },
+  "management-executive": { label: "Executive Leadership", accent: "#1e40af" },
+  "academic-research": { label: "Academic & Research CV", accent: "#1e293b" },
   // Backwards-compatible aliases
-  experienced: { label: "Management / Executive", accent: "hsl(225 65% 30%)" },
-  compact: { label: "Finance & Accounting", accent: "hsl(220 40% 25%)" },
-  technical: { label: "Creative / Design", accent: "hsl(285 75% 55%)" },
-  "ml-engineer": { label: "Data Science / AI / ML", accent: "hsl(330 70% 50%)" },
-  devops: { label: "Software Developer / IT", accent: "hsl(145 70% 35%)" },
+  experienced: { label: "Executive Leadership", accent: "#1e40af" },
+  compact: { label: "Wall Street Traditional", accent: "#334155" },
+  technical: { label: "Editorial Product", accent: "#7c3aed" },
+  "ml-engineer": { label: "Data & AI / ML", accent: "#0284c7" },
+  devops: { label: "Software Engineer", accent: "#4338ca" },
 };
 
 export const colorPresets = [
