@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -10,7 +10,6 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
 import {
   User,
-  Mail,
   Lock,
   Calendar,
   FileText,
@@ -18,11 +17,9 @@ import {
   Save,
   Loader2,
   LogOut,
-  Trash2,
   ArrowRight,
   Sparkles,
   KeyRound,
-  CheckCircle2,
 } from "lucide-react";
 
 const AVATAR_PRESETS = [
@@ -33,54 +30,33 @@ const AVATAR_PRESETS = [
 ];
 
 const Profile = () => {
-  const { user, loading: authLoading, updateProfile, updatePassword, signOut } = useAuth();
+  const { user, profile, loading: authLoading, updateProfile, updatePassword, signOut } = useAuth();
   const navigate = useNavigate();
 
-  // Profile Form State
   const [fullName, setFullName] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
   const [savingProfile, setSavingProfile] = useState(false);
 
-  // Security Form State
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
 
-  // Stats State
   const [resumeCount, setResumeCount] = useState<number | null>(null);
 
-  // Redirect if not logged in
-  useEffect(() => {
-    if (!authLoading && !user) {
-      navigate("/login");
-    }
-  }, [user, authLoading, navigate]);
-
-  // Initialize values
   useEffect(() => {
     if (user) {
-      setFullName(user.user_metadata?.full_name || "");
-      setAvatarUrl(user.user_metadata?.avatar_url || "");
-
-      // Count user resumes
-      const countResumes = async () => {
-        try {
-          const { count, error } = await supabase
-            .from("resumes")
-            .select("id", { count: "exact", head: true })
-            .eq("user_id", user.id);
-
-          if (!error && count !== null) {
-            setResumeCount(count);
-          }
-        } catch {
-          // Fallback gracefully
-        }
-      };
-
-      countResumes();
+      setFullName(profile?.full_name || user.displayName || "");
+      setAvatarUrl(profile?.avatar_url || user.photoURL || "");
+      if (typeof profile?.resume_count === "number") {
+        setResumeCount(profile.resume_count);
+      } else {
+        api
+          .listResumes()
+          .then((list) => setResumeCount(list.length))
+          .catch(() => {});
+      }
     }
-  }, [user]);
+  }, [user, profile]);
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,7 +90,7 @@ const Profile = () => {
 
   const getUserInitials = () => {
     if (fullName.trim()) {
-      const parts = fullName.trim().split(" ");
+      const parts = fullName.trim().split(/\s+/);
       return parts.length > 1
         ? `${parts[0][0]}${parts[1][0]}`.toUpperCase()
         : fullName.slice(0, 2).toUpperCase();
@@ -125,8 +101,9 @@ const Profile = () => {
     return "US";
   };
 
-  const memberSince = user?.created_at
-    ? new Date(user.created_at).toLocaleDateString("en-US", {
+  const createdRaw = profile?.created_at || user?.metadata?.creationTime;
+  const memberSince = createdRaw
+    ? new Date(createdRaw).toLocaleDateString("en-US", {
         year: "numeric",
         month: "short",
         day: "numeric",
@@ -142,9 +119,8 @@ const Profile = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-16">
-      {/* Header Banner */}
-      <section className="surface-gradient py-12 border-b border-border">
+    <div className="min-h-screen auth-mesh-bg pb-16">
+      <section className="glass-card border-b border-border py-12">
         <div className="container mx-auto px-4 max-w-4xl">
           <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6">
             <Avatar className="h-24 w-24 border-4 border-card shadow-lg ring-2 ring-primary/20">
@@ -158,9 +134,17 @@ const Profile = () => {
                 <h1 className="text-2xl sm:text-3xl font-bold font-display text-foreground">
                   {fullName || "User Profile"}
                 </h1>
-                <Badge variant="outline" className="text-xs bg-emerald-500/10 text-emerald-600 border-emerald-500/20">
-                  <ShieldCheck className="h-3 w-3 mr-1" /> Verified Account
+                <Badge
+                  variant="outline"
+                  className="text-xs bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
+                >
+                  <ShieldCheck className="h-3 w-3 mr-1" /> Firebase Verified
                 </Badge>
+                {profile?.role && (
+                  <Badge variant="secondary" className="text-xs capitalize">
+                    {profile.role}
+                  </Badge>
+                )}
               </div>
               <p className="text-sm text-muted-foreground">{user.email}</p>
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-4 text-xs text-muted-foreground pt-1">
@@ -175,7 +159,7 @@ const Profile = () => {
               </div>
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" asChild className="gap-1.5 text-xs">
+              <Button variant="outline" size="sm" asChild className="gap-1.5 text-xs rounded-xl">
                 <Link to="/dashboard">
                   <FileText className="h-3.5 w-3.5" /> My Resumes
                 </Link>
@@ -185,13 +169,10 @@ const Profile = () => {
         </div>
       </section>
 
-      {/* Main Content Grid */}
       <div className="container mx-auto px-4 py-8 max-w-4xl space-y-8">
         <div className="grid md:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Profile & Security Forms */}
           <div className="md:col-span-8 space-y-6">
-            {/* Card 1: Personal Profile Details */}
-            <div className="bg-card rounded-2xl border border-border card-shadow p-6 space-y-5">
+            <div className="glass-panel rounded-2xl p-6 space-y-5">
               <div className="flex items-center gap-2 border-b border-border/80 pb-3">
                 <User className="h-4 w-4 text-primary" />
                 <h2 className="font-display font-semibold text-base text-foreground">
@@ -225,7 +206,7 @@ const Profile = () => {
                     className="bg-muted/50 cursor-not-allowed text-muted-foreground"
                   />
                   <p className="text-[11px] text-muted-foreground">
-                    Your account email is verified and linked to your resumes.
+                    Your account email is managed by Firebase Authentication.
                   </p>
                 </div>
 
@@ -241,9 +222,10 @@ const Profile = () => {
                     disabled={savingProfile}
                   />
 
-                  {/* Preset Avatar Pickers */}
                   <div className="pt-1">
-                    <span className="text-[11px] text-muted-foreground block mb-2">Or select a preset avatar:</span>
+                    <span className="text-[11px] text-muted-foreground block mb-2">
+                      Or select a preset avatar:
+                    </span>
                     <div className="flex items-center gap-3">
                       {AVATAR_PRESETS.map((preset, i) => (
                         <button
@@ -276,7 +258,7 @@ const Profile = () => {
                   </div>
                 </div>
 
-                <Button type="submit" disabled={savingProfile} className="gap-2">
+                <Button type="submit" disabled={savingProfile} className="gap-2 rounded-xl">
                   {savingProfile ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" /> Saving Changes...
@@ -290,8 +272,7 @@ const Profile = () => {
               </form>
             </div>
 
-            {/* Card 2: Security & Change Password */}
-            <div className="bg-card rounded-2xl border border-border card-shadow p-6 space-y-5">
+            <div className="glass-panel rounded-2xl p-6 space-y-5">
               <div className="flex items-center gap-2 border-b border-border/80 pb-3">
                 <Lock className="h-4 w-4 text-primary" />
                 <h2 className="font-display font-semibold text-base text-foreground">
@@ -331,7 +312,7 @@ const Profile = () => {
                   </div>
                 </div>
 
-                <Button type="submit" disabled={savingPassword} variant="outline" className="gap-2">
+                <Button type="submit" disabled={savingPassword} variant="outline" className="gap-2 rounded-xl">
                   {savingPassword ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" /> Updating Password...
@@ -346,30 +327,26 @@ const Profile = () => {
             </div>
           </div>
 
-          {/* Right Column: Account Shortcuts & Danger Zone */}
           <div className="md:col-span-4 space-y-6">
-            {/* Quick Resume Management Card */}
-            <div className="bg-card rounded-2xl border border-border card-shadow p-5 space-y-4">
+            <div className="glass-panel rounded-2xl p-5 space-y-4">
               <div className="flex items-center gap-2 border-b border-border/80 pb-2.5">
                 <Sparkles className="h-4 w-4 text-primary" />
-                <h3 className="font-display font-semibold text-sm text-foreground">
-                  Quick Actions
-                </h3>
+                <h3 className="font-display font-semibold text-sm text-foreground">Quick Actions</h3>
               </div>
               <div className="space-y-2">
-                <Button variant="outline" asChild className="w-full justify-between text-xs h-9">
+                <Button variant="outline" asChild className="w-full justify-between text-xs h-9 rounded-xl">
                   <Link to="/builder">
                     <span>Create New Resume</span>
                     <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
                   </Link>
                 </Button>
-                <Button variant="outline" asChild className="w-full justify-between text-xs h-9">
+                <Button variant="outline" asChild className="w-full justify-between text-xs h-9 rounded-xl">
                   <Link to="/dashboard">
                     <span>Manage My Resumes</span>
                     <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
                   </Link>
                 </Button>
-                <Button variant="outline" asChild className="w-full justify-between text-xs h-9">
+                <Button variant="outline" asChild className="w-full justify-between text-xs h-9 rounded-xl">
                   <Link to="/themes">
                     <span>Browse 10 ATS Templates</span>
                     <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" />
@@ -378,22 +355,19 @@ const Profile = () => {
               </div>
             </div>
 
-            {/* Account Management & Sign Out */}
-            <div className="bg-card rounded-2xl border border-destructive/20 card-shadow p-5 space-y-4">
-              <h3 className="font-display font-semibold text-sm text-foreground">
-                Session & Account
-              </h3>
+            <div className="glass-panel rounded-2xl border-destructive/25 p-5 space-y-4">
+              <h3 className="font-display font-semibold text-sm text-foreground">Session & Account</h3>
               <p className="text-xs text-muted-foreground">
-                Sign out of your active browser session on this device.
+                Sign out of your active Firebase session on this device.
               </p>
               <Button
                 variant="destructive"
                 size="sm"
                 onClick={async () => {
                   await signOut();
-                  navigate("/");
+                  navigate("/login", { replace: true });
                 }}
-                className="w-full gap-2 text-xs"
+                className="w-full gap-2 text-xs rounded-xl"
               >
                 <LogOut className="h-3.5 w-3.5" /> Sign Out
               </Button>

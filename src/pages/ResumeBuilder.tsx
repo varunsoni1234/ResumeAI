@@ -67,6 +67,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { useAuth } from "@/context/AuthContext";
+import { api } from "@/lib/api";
 import { supabase } from "@/integrations/supabase/client";
 import { defaultResumeData, demoProfiles, themeMeta, colorPresets } from "@/features/resume-builder/data";
 import { ResumeThemePreview } from "@/features/resume-builder/ResumeThemePreview";
@@ -304,19 +305,14 @@ const ResumeBuilder = () => {
     return "classic";
   }, [params]);
 
-  // Load from Supabase if id is provided
+  // Load from FastAPI backend if id is provided
   useEffect(() => {
     if (!resumeId || !user) return;
 
     const fetchCloudResume = async () => {
       try {
-        const { data: record, error } = await supabase
-          .from("resumes")
-          .select("*")
-          .eq("id", resumeId)
-          .single();
-
-        if (error || !record) return;
+        const record = await api.getResume(resumeId);
+        if (!record) return;
 
         setTitle(record.title || "My ATS Resume");
         if (record.data) setData(record.data as ResumeData);
@@ -339,7 +335,7 @@ const ResumeBuilder = () => {
     fetchCloudResume();
   }, [resumeId, user]);
 
-  // Save to cloud or local storage
+  // Save to FastAPI + PostgreSQL or local storage fallback
   const handleSave = useCallback(async () => {
     setIsSaving(true);
     const state: SavedState = {
@@ -357,55 +353,33 @@ const ResumeBuilder = () => {
 
     if (user) {
       try {
-        if (resumeId) {
-          // Update existing
-          const { error } = await supabase
-            .from("resumes")
-            .update({
-              title,
-              theme,
-              data,
-              styling: {
-                customAccent,
-                customTextColor,
-                customBorderColor,
-                customFontSize,
-                customFontFamily,
-              },
-              updated_at: new Date().toISOString(),
-            })
-            .eq("id", resumeId);
+        const stylingPayload = {
+          customAccent,
+          customTextColor,
+          customBorderColor,
+          customFontSize,
+          customFontFamily,
+        };
 
-          if (error) throw error;
+        if (resumeId) {
+          await api.updateResume(resumeId, {
+            title,
+            theme,
+            data,
+            styling: stylingPayload,
+          });
           setSaveStatus("Saved to Cloud");
           toast.success("Resume saved to your cloud account!");
         } else {
-          // Create new record
-          const { data: newRecord, error } = await supabase
-            .from("resumes")
-            .insert({
-              user_id: user.id,
-              title,
-              theme,
-              data,
-              styling: {
-                customAccent,
-                customTextColor,
-                customBorderColor,
-                customFontSize,
-                customFontFamily,
-              },
-              updated_at: new Date().toISOString(),
-            })
-            .select()
-            .single();
-
-          if (error) throw error;
-          if (newRecord) {
-            setSearchParams({ id: newRecord.id, theme });
-            setSaveStatus("Saved to Cloud");
-            toast.success("New resume saved to cloud!");
-          }
+          const newRecord = await api.createResume({
+            title,
+            theme,
+            data,
+            styling: stylingPayload,
+          });
+          setSearchParams({ id: newRecord.id, theme });
+          setSaveStatus("Saved to Cloud");
+          toast.success("New resume saved to cloud!");
         }
       } catch (err) {
         setSaveStatus("Saved Locally");

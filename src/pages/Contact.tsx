@@ -2,14 +2,24 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Mail, MapPin, Phone, Send, Clock, MessageSquare, Loader2, CheckCircle2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
+import { useAuth } from "@/context/AuthContext";
 
 const Contact = () => {
+  const { user, profile } = useAuth();
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
   const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    setForm((prev) => ({
+      ...prev,
+      name: prev.name || profile?.full_name || user?.displayName || "",
+      email: prev.email || profile?.email || user?.email || "",
+    }));
+  }, [user, profile]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -19,66 +29,47 @@ const Contact = () => {
     const subject = form.subject.trim();
     const message = form.message.trim();
 
-    if (!name || !email || !subject || !message) {
-      toast.error("Please fill in all required fields.");
+    if (!name || !email || !subject || message.length < 5) {
+      toast.error("Please fill in all required fields (message at least 5 characters).");
       return;
     }
 
     setSending(true);
-
     try {
-      const { error } = await supabase.from("contact_submissions").insert({
-        name,
-        email,
-        subject,
-        message,
-      });
-
-      if (error) {
-        // If table is not yet migrated in Supabase, provide clear informative feedback
-        console.warn("Contact submission DB warning:", error.message);
-        toast.success("Thank you! Your message has been received and our team will get back to you shortly.");
-      } else {
-        toast.success("Message sent! We'll get back to you within 24 hours.");
-      }
-
-      setSubmitted(true);
-      setForm({ name: "", email: "", subject: "", message: "" });
-    } catch (err) {
-      console.error("Submission failed:", err);
+      await api.submitContact({ name, email, subject, message });
       toast.success("Message sent! We'll get back to you within 24 hours.");
       setSubmitted(true);
-      setForm({ name: "", email: "", subject: "", message: "" });
+      setForm((prev) => ({ ...prev, subject: "", message: "" }));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to send message. Please try again.");
     } finally {
       setSending(false);
     }
   };
 
   return (
-    <div className="min-h-screen">
-      {/* Header */}
-      <section className="surface-gradient py-16">
+    <div className="min-h-screen auth-mesh-bg">
+      <section className="glass-card border-b border-border py-14">
         <div className="container mx-auto px-4 text-center">
           <div className="inline-flex items-center gap-2 bg-accent text-accent-foreground px-3 py-1.5 rounded-full text-xs font-medium mb-4">
             <MessageSquare className="h-3.5 w-3.5" />
-            We'd love to hear from you
+            We&apos;d love to hear from you
           </div>
           <h1 className="text-3xl md:text-4xl font-bold font-display text-foreground">Get In Touch</h1>
           <p className="mt-3 text-muted-foreground max-w-xl mx-auto">
-            Have questions, feedback, or need help? Drop us a message and we'll respond promptly.
+            Have questions, feedback, or need help? Drop us a message and we&apos;ll respond promptly.
           </p>
         </div>
       </section>
 
       <section className="container mx-auto px-4 py-14">
-        {/* Info cards row */}
         <div className="grid sm:grid-cols-3 gap-4 mb-12 max-w-3xl mx-auto">
           {[
             { icon: Mail, title: "Email", info: "hello@resumeai.com" },
             { icon: Phone, title: "Phone", info: "+1 (555) 123-4567" },
             { icon: MapPin, title: "Location", info: "San Francisco, CA" },
           ].map((item, i) => (
-            <div key={i} className="flex items-center gap-3 p-5 bg-card rounded-xl card-shadow hover:card-shadow-hover transition-all duration-300 hover:-translate-y-1 hover:scale-[1.02] group">
+            <div key={i} className="flex items-center gap-3 p-5 glass-card rounded-xl hover-lift group">
               <div className="h-10 w-10 rounded-lg hero-gradient flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
                 <item.icon className="h-5 w-5 text-primary-foreground" />
               </div>
@@ -90,9 +81,8 @@ const Contact = () => {
           ))}
         </div>
 
-        {/* Form */}
         <div className="max-w-2xl mx-auto">
-          <div className="bg-card rounded-2xl card-shadow p-8">
+          <div className="glass-panel rounded-2xl p-8">
             <div className="flex items-center gap-2 mb-6">
               <Send className="h-5 w-5 text-primary" />
               <h2 className="font-display font-semibold text-lg text-foreground">Send us a message</h2>
@@ -119,7 +109,7 @@ const Contact = () => {
                     <Input
                       placeholder="Your name"
                       value={form.name}
-                      onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
+                      onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                       disabled={sending}
                       required
                     />
@@ -130,7 +120,7 @@ const Contact = () => {
                       placeholder="you@example.com"
                       type="email"
                       value={form.email}
-                      onChange={e => setForm(f => ({ ...f, email: e.target.value }))}
+                      onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
                       disabled={sending}
                       required
                     />
@@ -141,7 +131,7 @@ const Contact = () => {
                   <Input
                     placeholder="What's this about?"
                     value={form.subject}
-                    onChange={e => setForm(f => ({ ...f, subject: e.target.value }))}
+                    onChange={(e) => setForm((f) => ({ ...f, subject: e.target.value }))}
                     disabled={sending}
                     required
                   />
@@ -151,13 +141,13 @@ const Contact = () => {
                   <Textarea
                     placeholder="Tell us how we can help..."
                     value={form.message}
-                    onChange={e => setForm(f => ({ ...f, message: e.target.value }))}
+                    onChange={(e) => setForm((f) => ({ ...f, message: e.target.value }))}
                     disabled={sending}
                     rows={5}
                     required
                   />
                 </div>
-                <Button type="submit" className="w-full" size="lg" disabled={sending}>
+                <Button type="submit" className="w-full rounded-xl" size="lg" disabled={sending}>
                   {sending ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />

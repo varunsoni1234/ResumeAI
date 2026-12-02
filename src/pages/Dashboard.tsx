@@ -1,9 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { supabase } from "@/integrations/supabase/client";
+import { api, type ResumeRecord } from "@/lib/api";
 import { themeMeta, defaultResumeData } from "@/features/resume-builder/data";
-import type { ResumeData, ResumeTheme } from "@/features/resume-builder/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -33,10 +32,12 @@ import {
   FilePlus2,
   FileText,
   FolderOpen,
+  Layers,
   Loader2,
   MoreVertical,
   Plus,
   Search,
+  ShieldCheck,
   Sparkles,
   Trash2,
   UploadCloud,
@@ -49,31 +50,15 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
-export interface ResumeRecord {
-  id: string;
-  user_id: string;
-  title: string;
-  theme: ResumeTheme;
-  data: ResumeData;
-  styling: {
-    customAccent?: string;
-    customTextColor?: string;
-    customBorderColor?: string;
-    customFontSize?: number;
-    customFontFamily?: string;
-  };
-  created_at: string;
-  updated_at: string;
-}
-
 const LOCAL_STORAGE_KEY = "resume-builder-state";
 
 const Dashboard = () => {
-  const { user, loading: authLoading } = useAuth();
+  const { user, profile, loading: authLoading, refreshProfile } = useAuth();
   const navigate = useNavigate();
 
   const [resumes, setResumes] = useState<ResumeRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [apiError, setApiError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [hasLocalDraft, setHasLocalDraft] = useState(false);
   const [importingLocal, setImportingLocal] = useState(false);
@@ -83,6 +68,9 @@ const Dashboard = () => {
   const [newTitle, setNewTitle] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<ResumeRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
+
+  const displayName =
+    profile?.full_name || user?.displayName || user?.email?.split("@")[0] || "Creator";
 
   // Check for local drafts in browser
   useEffect(() => {
@@ -99,8 +87,7 @@ const Dashboard = () => {
     }
   }, []);
 
-  // Fetch resumes from Supabase
-  const fetchResumes = async () => {
+  const fetchResumes = useCallback(async () => {
     if (!user) {
       setLoading(false);
       return;
@@ -108,36 +95,24 @@ const Dashboard = () => {
 
     try {
       setLoading(true);
-      const { data, error } = await supabase
-        .from("resumes")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("updated_at", { ascending: false });
-
-      if (error) {
-        console.warn("Could not fetch resumes from cloud DB:", error.message);
-        // If table does not exist or network issue, fallback gracefully
-      } else if (data) {
-        setResumes(data as unknown as ResumeRecord[]);
-      }
+      setApiError(null);
+      const data = await api.listResumes();
+      setResumes(data);
     } catch (err) {
-      console.error("Dashboard fetch error:", err);
+      const msg = err instanceof Error ? err.message : "Could not reach FastAPI backend.";
+      setApiError(msg);
     } finally {
       setLoading(false);
     }
-  };
+  }, [user]);
 
   useEffect(() => {
-    if (!authLoading) {
-      if (!user) {
-        navigate("/login");
-      } else {
-        fetchResumes();
-      }
+    if (!authLoading && user) {
+      fetchResumes();
     }
-  }, [user, authLoading]);
+  }, [user, authLoading, fetchResumes]);
 
-  // Handle local draft import into cloud
+  // Handle local draft import into FastAPI + PostgreSQL
   const handleImportLocalDraft = async () => {
     if (!user) return;
     try {
@@ -146,8 +121,7 @@ const Dashboard = () => {
       if (!raw) return;
       const parsed = JSON.parse(raw);
 
-      const newRecord = {
-        user_id: user.id,
+      const created = await api.createResume({
         title: parsed.data?.name ? `${parsed.data.name}'s Resume` : "Imported Draft",
         theme: "classic",
         data: parsed.data || defaultResumeData,
@@ -158,31 +132,16 @@ const Dashboard = () => {
           customFontSize: parsed.customFontSize,
           customFontFamily: parsed.customFontFamily,
         },
-        updated_at: new Date().toISOString(),
-      };
+      });
 
-      const { data, error } = await supabase
-        .from("resumes")
-        .insert(newRecord)
-        .select()
-        .single();
-
-      if (error) {
-        // If supabase table doesn't exist yet, store in local storage session
-        toast.info("Imported draft locally. To save to cloud, ensure database schema is applied.");
-        setHasLocalDraft(false);
-        navigate("/builder");
-        return;
-      }
-
-      toast.success("Local draft imported to your Cloud Resumes!");
+      toast.success("Local draft imported to your cloud workspace!");
       setHasLocalDraft(false);
       localStorage.removeItem(LOCAL_STORAGE_KEY);
-      if (data) {
-        setResumes((prev) => [data as unknown as ResumeRecord, ...prev]);
-      }
+      setResumes((prev) => [created, ...prev]);
+      refreshProfile();
     } catch (err) {
-      toast.error("Failed to import local draft.");
+      const msg = err instanceof Error ? err.message : "Failed to import local draft.";
+      toast.error(msg);
     } finally {
       setImportingLocal(false);
     }
@@ -191,69 +150,36 @@ const Dashboard = () => {
   // Create new blank resume
   const handleCreateNew = async () => {
     if (!user) {
-      navigate("/builder");
+      navigate("/login");
       return;
     }
 
     try {
-      const newResume = {
-        user_id: user.id,
+      const created = await api.createResume({
         title: "Untitled Resume",
         theme: "classic",
         data: defaultResumeData,
         styling: {},
-        updated_at: new Date().toISOString(),
-      };
-
-      const { data, error } = await supabase
-        .from("resumes")
-        .insert(newResume)
-        .select()
-        .single();
-
-      if (error || !data) {
-        // If DB table not ready, go to builder with localStorage
-        navigate("/builder");
-        return;
-      }
-
+      });
       toast.success("Created new resume!");
-      navigate(`/builder?id=${data.id}&theme=classic`);
-    } catch {
+      refreshProfile();
+      navigate(`/builder?id=${created.id}&theme=${created.theme}`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Could not create cloud resume.";
+      toast.error(msg);
       navigate("/builder");
     }
   };
 
   // Duplicate resume
   const handleDuplicate = async (resume: ResumeRecord) => {
-    if (!user) return;
     try {
-      const duplicateRecord = {
-        user_id: user.id,
-        title: `${resume.title} (Copy)`,
-        theme: resume.theme,
-        data: resume.data,
-        styling: resume.styling,
-        updated_at: new Date().toISOString(),
-      };
-
-      const { data, error } = await supabase
-        .from("resumes")
-        .insert(duplicateRecord)
-        .select()
-        .single();
-
-      if (error) {
-        toast.error("Failed to duplicate resume.");
-        return;
-      }
-
+      const cloned = await api.duplicateResume(resume.id);
       toast.success("Resume duplicated!");
-      if (data) {
-        setResumes((prev) => [data as unknown as ResumeRecord, ...prev]);
-      }
+      setResumes((prev) => [cloned, ...prev]);
+      refreshProfile();
     } catch (err) {
-      toast.error("An error occurred while duplicating.");
+      toast.error(err instanceof Error ? err.message : "Failed to duplicate resume.");
     }
   };
 
@@ -262,23 +188,14 @@ const Dashboard = () => {
     if (!renameTarget || !newTitle.trim()) return;
 
     try {
-      const { error } = await supabase
-        .from("resumes")
-        .update({ title: newTitle.trim(), updated_at: new Date().toISOString() })
-        .eq("id", renameTarget.id);
-
-      if (error) {
-        toast.error("Failed to rename resume.");
-        return;
-      }
-
-      setResumes((prev) =>
-        prev.map((r) => (r.id === renameTarget.id ? { ...r, title: newTitle.trim() } : r))
-      );
+      const updated = await api.updateResume(renameTarget.id, {
+        title: newTitle.trim(),
+      });
+      setResumes((prev) => prev.map((r) => (r.id === renameTarget.id ? updated : r)));
       toast.success("Resume renamed!");
       setRenameTarget(null);
-    } catch {
-      toast.error("Could not rename resume.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not rename resume.");
     }
   };
 
@@ -288,31 +205,25 @@ const Dashboard = () => {
 
     try {
       setIsDeleting(true);
-      const { error } = await supabase.from("resumes").delete().eq("id", deleteTarget.id);
-
-      if (error) {
-        toast.error("Failed to delete resume.");
-        return;
-      }
-
+      await api.deleteResume(deleteTarget.id);
       setResumes((prev) => prev.filter((r) => r.id !== deleteTarget.id));
       toast.success("Resume deleted.");
       setDeleteTarget(null);
-    } catch {
-      toast.error("Could not delete resume.");
+      refreshProfile();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not delete resume.");
     } finally {
       setIsDeleting(false);
     }
   };
 
   const filteredResumes = resumes.filter((r) =>
-    r.title.toLowerCase().includes(searchQuery.toLowerCase())
+    r.title.toLowerCase().includes(searchQuery.toLowerCase()),
   );
 
   const formatDate = (isoString: string) => {
     try {
-      const date = new Date(isoString);
-      return date.toLocaleDateString("en-US", {
+      return new Date(isoString).toLocaleDateString("en-US", {
         month: "short",
         day: "numeric",
         year: "numeric",
@@ -325,34 +236,86 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen auth-mesh-bg">
       <div className="container mx-auto px-4 py-10 max-w-6xl space-y-8">
         {/* Header Bar */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-border pb-6">
-          <div>
+        <div className="glass-panel rounded-3xl p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6 animate-scale-in">
+          <div className="space-y-1.5">
+            <div className="inline-flex items-center gap-2 text-xs font-medium text-primary bg-primary/10 px-3 py-1 rounded-full">
+              <ShieldCheck className="h-3.5 w-3.5" />
+              Welcome back, {displayName}
+            </div>
             <h1 className="text-3xl font-bold font-display text-foreground flex items-center gap-2.5">
               <FolderOpen className="h-7 w-7 text-primary" /> My Resumes
             </h1>
-            <p className="text-muted-foreground text-sm mt-1">
-              Manage, edit, duplicate, and download your cloud-saved resumes.
+            <p className="text-muted-foreground text-sm">
+              Manage, tailor, duplicate, and export your cloud-synced ATS resumes.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
-            <Button onClick={handleCreateNew} className="gap-2 shadow-sm">
+          <div className="flex flex-wrap items-center gap-3">
+            <Button
+              onClick={handleCreateNew}
+              className="gap-2 rounded-xl hero-gradient text-primary-foreground shadow-md shadow-primary/20"
+            >
               <Plus className="h-4 w-4" /> Create New Resume
             </Button>
             <Link to="/themes">
-              <Button variant="outline" className="gap-2">
+              <Button variant="outline" className="gap-2 rounded-xl bg-background/60">
                 <Sparkles className="h-4 w-4 text-primary" /> Browse Themes
               </Button>
             </Link>
           </div>
         </div>
 
+        {/* Summary Stats */}
+        <div className="grid sm:grid-cols-3 gap-4">
+          <div className="glass-card rounded-2xl p-4 flex items-center gap-3.5 hover-lift">
+            <div className="h-11 w-11 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
+              <FileText className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Saved Resumes</p>
+              <p className="text-xl font-bold font-display text-foreground">{resumes.length}</p>
+            </div>
+          </div>
+          <div className="glass-card rounded-2xl p-4 flex items-center gap-3.5 hover-lift">
+            <div className="h-11 w-11 rounded-xl bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
+              <Layers className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">ATS Themes Available</p>
+              <p className="text-xl font-bold font-display text-foreground">10 Templates</p>
+            </div>
+          </div>
+          <div className="glass-card rounded-2xl p-4 flex items-center gap-3.5 hover-lift">
+            <div className="h-11 w-11 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
+              <Sparkles className="h-5 w-5" />
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Account Role</p>
+              <p className="text-xl font-bold font-display text-foreground capitalize">
+                {profile?.role || "user"}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* API Connection Notice if backend is unreachable */}
+        {apiError && (
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-sm text-amber-800 dark:text-amber-300">
+            <span>
+              <strong>Backend Notice:</strong> {apiError}
+            </span>
+            <Button size="sm" variant="outline" onClick={fetchResumes}>
+              Retry Connection
+            </Button>
+          </div>
+        )}
+
         {/* Local Draft Import Notice */}
         {hasLocalDraft && (
-          <div className="bg-primary/5 border border-primary/20 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="glass-card border-primary/25 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center text-primary shrink-0">
                 <UploadCloud className="h-5 w-5" />
@@ -362,34 +325,36 @@ const Dashboard = () => {
                   Unsaved Local Draft Found
                 </h4>
                 <p className="text-xs text-muted-foreground">
-                  You have a resume draft saved in your browser storage. Import it to your cloud account to sync across devices.
+                  Import your browser draft into your PostgreSQL cloud workspace.
                 </p>
               </div>
             </div>
-            <div className="flex gap-2 shrink-0">
-              <Button
-                size="sm"
-                onClick={handleImportLocalDraft}
-                disabled={importingLocal}
-                className="gap-1.5"
-              >
-                {importingLocal ? <Loader2 className="h-4 w-4 animate-spin" /> : <UploadCloud className="h-4 w-4" />}
-                Import to Cloud
-              </Button>
-            </div>
+            <Button
+              size="sm"
+              onClick={handleImportLocalDraft}
+              disabled={importingLocal}
+              className="gap-1.5 rounded-xl"
+            >
+              {importingLocal ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <UploadCloud className="h-4 w-4" />
+              )}
+              Import to Cloud
+            </Button>
           </div>
         )}
 
-        {/* Search & Filter Bar */}
+        {/* Search Bar */}
         {resumes.length > 0 && (
           <div className="flex items-center gap-3 max-w-md">
             <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search resumes by title..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-9 text-sm"
+                className="pl-10 h-11 rounded-xl bg-card/70 backdrop-blur-sm text-sm"
               />
             </div>
           </div>
@@ -408,9 +373,8 @@ const Dashboard = () => {
               return (
                 <div
                   key={resume.id}
-                  className="group bg-card rounded-2xl card-shadow hover:card-shadow-hover border border-border transition-all duration-300 hover:-translate-y-1 flex flex-col overflow-hidden"
+                  className="group glass-card rounded-2xl hover-lift flex flex-col overflow-hidden"
                 >
-                  {/* Card Header & Theme Accent Bar */}
                   <div
                     className="h-2 w-full transition-colors"
                     style={{ backgroundColor: resume.styling?.customAccent || themeInfo.accent }}
@@ -424,13 +388,19 @@ const Dashboard = () => {
                         </h3>
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" size="icon" className="h-8 w-8 -mr-2 text-muted-foreground">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-8 w-8 -mr-2 text-muted-foreground"
+                            >
                               <MoreVertical className="h-4 w-4" />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end" className="w-44">
                             <DropdownMenuItem
-                              onClick={() => navigate(`/builder?id=${resume.id}&theme=${resume.theme}`)}
+                              onClick={() =>
+                                navigate(`/builder?id=${resume.id}&theme=${resume.theme}`)
+                              }
                               className="gap-2 cursor-pointer"
                             >
                               <Edit className="h-4 w-4" /> Edit Resume
@@ -461,7 +431,7 @@ const Dashboard = () => {
                         </DropdownMenu>
                       </div>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Badge variant="secondary" className="text-xs font-normal">
                           {themeInfo.label} Theme
                         </Badge>
@@ -473,7 +443,7 @@ const Dashboard = () => {
                       </div>
                     </div>
 
-                    <div className="pt-3 border-t border-border flex items-center justify-between text-xs text-muted-foreground">
+                    <div className="pt-3 border-t border-border/70 flex items-center justify-between text-xs text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <Clock className="h-3.5 w-3.5" />
                         {formatDate(resume.updated_at)}
@@ -481,8 +451,10 @@ const Dashboard = () => {
                       <Button
                         size="sm"
                         variant="default"
-                        onClick={() => navigate(`/builder?id=${resume.id}&theme=${resume.theme}`)}
-                        className="gap-1.5 h-8 text-xs"
+                        onClick={() =>
+                          navigate(`/builder?id=${resume.id}&theme=${resume.theme}`)
+                        }
+                        className="gap-1.5 h-8 text-xs rounded-lg"
                       >
                         <Edit className="h-3.5 w-3.5" /> Open
                       </Button>
@@ -493,8 +465,7 @@ const Dashboard = () => {
             })}
           </div>
         ) : (
-          /* Empty State */
-          <div className="bg-card rounded-3xl border border-dashed border-border p-12 text-center max-w-xl mx-auto space-y-5">
+          <div className="glass-panel rounded-3xl border-dashed p-12 text-center max-w-xl mx-auto space-y-5">
             <div className="h-16 w-16 rounded-2xl hero-gradient flex items-center justify-center text-primary-foreground mx-auto shadow-md">
               <FilePlus2 className="h-8 w-8" />
             </div>
@@ -507,11 +478,11 @@ const Dashboard = () => {
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <Button onClick={handleCreateNew} className="gap-2">
+              <Button onClick={handleCreateNew} className="gap-2 rounded-xl">
                 <Plus className="h-4 w-4" /> Create Blank Resume
               </Button>
               <Link to="/themes">
-                <Button variant="outline" className="gap-2">
+                <Button variant="outline" className="gap-2 rounded-xl">
                   <Sparkles className="h-4 w-4 text-primary" /> Browse 10 Templates
                 </Button>
               </Link>
@@ -562,7 +533,11 @@ const Dashboard = () => {
               disabled={isDeleting}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {isDeleting ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Trash2 className="h-4 w-4 mr-2" />}
+              {isDeleting ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <Trash2 className="h-4 w-4 mr-2" />
+              )}
               Delete
             </AlertDialogAction>
           </AlertDialogFooter>

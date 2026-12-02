@@ -36,10 +36,15 @@
 
     --radius: 0.625rem;
 
-    --hero-gradient: linear-gradient(135deg, hsl(217 91% 50%) 0%, hsl(230 80% 60%) 100%);
-    --surface-gradient: linear-gradient(180deg, hsl(210 33% 98%) 0%, hsl(217 91% 98%) 100%);
+    --hero-gradient: linear-gradient(135deg, hsl(217 91% 50%) 0%, hsl(236 82% 58%) 100%);
+    --surface-gradient: linear-gradient(180deg, hsl(210 33% 98%) 0%, hsl(217 91% 97%) 100%);
     --card-shadow: 0 1px 3px hsl(220 30% 12% / 0.06), 0 4px 16px hsl(220 30% 12% / 0.04);
-    --card-shadow-hover: 0 4px 12px hsl(220 30% 12% / 0.1), 0 8px 32px hsl(220 30% 12% / 0.06);
+    --card-shadow-hover: 0 8px 24px hsl(217 91% 50% / 0.12), 0 12px 36px hsl(220 30% 12% / 0.08);
+
+    --glass-bg: hsl(0 0% 100% / 0.72);
+    --glass-bg-strong: hsl(0 0% 100% / 0.86);
+    --glass-border: hsl(214 32% 91% / 0.85);
+    --glass-shadow: 0 10px 40px -10px hsl(220 40% 16% / 0.12), inset 0 1px 0 hsl(0 0% 100% / 0.7);
 
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
@@ -72,10 +77,15 @@
     --input: 217 30% 18%;
     --ring: 217 91% 60%;
 
-    --hero-gradient: linear-gradient(135deg, hsl(217 91% 45%) 0%, hsl(230 70% 50%) 100%);
-    --surface-gradient: linear-gradient(180deg, hsl(222 40% 6%) 0%, hsl(222 40% 8%) 100%);
-    --card-shadow: 0 1px 3px hsl(0 0% 0% / 0.3), 0 4px 16px hsl(0 0% 0% / 0.2);
-    --card-shadow-hover: 0 4px 12px hsl(0 0% 0% / 0.4), 0 8px 32px hsl(0 0% 0% / 0.25);
+    --hero-gradient: linear-gradient(135deg, hsl(217 91% 52%) 0%, hsl(245 75% 58%) 100%);
+    --surface-gradient: linear-gradient(180deg, hsl(222 40% 6%) 0%, hsl(222 40% 9%) 100%);
+    --card-shadow: 0 1px 3px hsl(0 0% 0% / 0.35), 0 4px 16px hsl(0 0% 0% / 0.24);
+    --card-shadow-hover: 0 8px 28px hsl(217 91% 60% / 0.16), 0 12px 36px hsl(0 0% 0% / 0.4);
+
+    --glass-bg: hsl(222 40% 11% / 0.72);
+    --glass-bg-strong: hsl(222 40% 12% / 0.86);
+    --glass-border: hsl(217 35% 26% / 0.6);
+    --glass-shadow: 0 14px 44px -10px hsl(0 0% 0% / 0.55), inset 0 1px 0 hsl(210 40% 98% / 0.08);
 
     --sidebar-background: 240 5.9% 10%;
     --sidebar-foreground: 240 4.8% 95.9%;
@@ -94,11 +104,31 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans;
+    @apply bg-background text-foreground font-sans antialiased;
   }
 
   h1, h2, h3, h4, h5, h6 {
     @apply font-display;
+  }
+}
+
+@keyframes float-slow {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-10px) scale(1.03);
+  }
+}
+
+@keyframes scale-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
   }
 }
 
@@ -115,6 +145,45 @@
   .card-shadow-hover {
     box-shadow: var(--card-shadow-hover);
   }
+  .glass-panel {
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(20px) saturate(160%);
+    -webkit-backdrop-filter: blur(20px) saturate(160%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+  }
+  .glass-card {
+    background: var(--glass-bg);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--card-shadow);
+  }
+  .glass-nav {
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(18px) saturate(160%);
+    -webkit-backdrop-filter: blur(18px) saturate(160%);
+    border-bottom: 1px solid var(--glass-border);
+  }
+  .auth-mesh-bg {
+    background-color: hsl(var(--background));
+    background-image:
+      radial-gradient(ellipse 680px 460px at 12% 18%, hsl(var(--primary) / 0.14) 0%, transparent 70%),
+      radial-gradient(ellipse 560px 520px at 88% 82%, hsl(245 80% 60% / 0.12) 0%, transparent 70%),
+      radial-gradient(ellipse 420px 360px at 55% 45%, hsl(var(--accent) / 0.18) 0%, transparent 75%);
+  }
+  .animate-scale-in {
+    animation: scale-in 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  .animate-float-slow {
+    animation: float-slow 7s ease-in-out infinite;
+  }
+  .hover-lift {
+    @apply transition-all duration-300 hover:-translate-y-1;
+  }
+  .hover-lift:hover {
+    box-shadow: var(--card-shadow-hover);
+  }
 }
 
 /* Print CSS */
@@ -129,7 +198,6 @@
     color: #000000 !important;
   }
 
-  /* Hide everything except the resume preview */
   body > * {
     visibility: hidden;
   }
