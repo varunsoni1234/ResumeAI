@@ -301,6 +301,31 @@ def _add_section_to_container(
                 _add_styled_run(p, extra, font_name, sz - 0.4, mc)
         return
 
+    if section_key == "achievements" and data.get("achievements"):
+        _section_heading("Achievements & Awards")
+        for ach in data["achievements"]:
+            p = _new_para()
+            p.paragraph_format.left_indent = Mm(4.0)
+            p.paragraph_format.first_line_indent = Mm(-3.0)
+            p.paragraph_format.space_before = Pt(1)
+            p.paragraph_format.space_after = Pt(1.8)
+            _add_styled_run(p, "•  ", font_name, sz - 0.3, tc)
+            _add_styled_run(p, ach["title"] or "Achievement", font_name, sz - 0.3, tc, bold=True)
+            extra = ""
+            if ach.get("issuer"):
+                extra += f" — {ach['issuer']}"
+            if ach.get("year"):
+                extra += f" ({ach['year']})"
+            if extra:
+                _add_styled_run(p, extra, font_name, sz - 0.5, mc)
+            if ach.get("desc"):
+                p_desc = _new_para()
+                p_desc.paragraph_format.left_indent = Mm(4.0)
+                p_desc.paragraph_format.space_before = Pt(0)
+                p_desc.paragraph_format.space_after = Pt(2)
+                _add_styled_run(p_desc, ach["desc"], font_name, sz - 0.6, mc)
+        return
+
     if section_key == "languages" and data["languages"]:
         _section_heading("Languages")
         if compact_sidebar:
