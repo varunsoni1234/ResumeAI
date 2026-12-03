@@ -300,6 +300,13 @@ export interface ResumeGenerateResponse {
   warnings: string[];
 }
 
+export interface ResumeExportPayload {
+  title: string;
+  theme: ResumeTheme;
+  data: ResumeData;
+  styling?: ResumeStyling;
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -395,6 +402,34 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   return payload as T;
 }
 
+async function requestBlob(path: string, payload: unknown, timeoutMs = 25000): Promise<Blob> {
+  const currentUser = auth?.currentUser;
+  const token = currentUser ? await currentUser.getIdToken() : null;
+  const headers = new Headers({ "Content-Type": "application/json" });
+  if (token) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
+  const response = await executeFetchWithTimeout(
+    `${API_BASE_URL}${path}`,
+    { method: "POST", body: JSON.stringify(payload) },
+    headers,
+    timeoutMs
+  );
+  if (!response.ok) {
+    let detail = `Export failed with status ${response.status}`;
+    try {
+      const json = await response.json();
+      if (json && typeof json === "object" && "detail" in json) {
+        detail = String(json.detail);
+      }
+    } catch {
+      // ignore non-json body
+    }
+    throw new ApiError(detail, response.status);
+  }
+  return response.blob();
+}
+
 export const api = {
   health: () => request<{ status: string; service: string; database: string }>("/health"),
   fetchMe: () => request<BackendUser>("/auth/me"),
@@ -483,4 +518,6 @@ export const api = {
       body: JSON.stringify(payload),
       timeoutMs: 38000,
     }),
+  exportPdfBlob: (payload: ResumeExportPayload) => requestBlob("/export/pdf", payload),
+  exportDocxBlob: (payload: ResumeExportPayload) => requestBlob("/export/docx", payload),
 };

@@ -1,6 +1,7 @@
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { toast } from "sonner";
+import { api, type ResumeExportPayload } from "@/lib/api";
 import type { ResumeData, ResumeTheme } from "./types";
 
 // 72 DPI A4 dimensions matching the 595x842 live preview 1:1
@@ -344,5 +345,47 @@ export const useResumeExport = () => {
     }
   };
 
-  return { downloadPDF, downloadPNG, downloadJPEG, printResume, exportJSON, copyPlainText };
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const downloadVectorPdf = async (payload: ResumeExportPayload, filename = "resume-ats.pdf") => {
+    const toastId = toast.loading("Generating selectable vector PDF...");
+    try {
+      const blob = await api.exportPdfBlob(payload);
+      triggerBlobDownload(blob, filename);
+      toast.success("Selectable ATS vector PDF downloaded!", { id: toastId });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to generate vector PDF.", { id: toastId });
+    }
+  };
+
+  const downloadDocx = async (payload: ResumeExportPayload, filename = "resume.docx") => {
+    const toastId = toast.loading("Generating editable Word (.docx)...");
+    try {
+      const blob = await api.exportDocxBlob(payload);
+      triggerBlobDownload(blob, filename);
+      toast.success("Editable DOCX downloaded!", { id: toastId });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to generate DOCX file.", { id: toastId });
+    }
+  };
+
+  return {
+    downloadPDF,
+    downloadVectorPdf,
+    downloadDocx,
+    downloadPNG,
+    downloadJPEG,
+    printResume,
+    exportJSON,
+    copyPlainText,
+  };
 };

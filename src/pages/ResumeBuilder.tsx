@@ -323,7 +323,16 @@ const ResumeBuilder = () => {
   const [extractionSources, setExtractionSources] = useState<ExtractedSourceStatus[]>([]);
   const [aiGeneratorOpen, setAiGeneratorOpen] = useState(false);
 
-  const { downloadPDF, downloadPNG, downloadJPEG, printResume, exportJSON, copyPlainText } = useResumeExport();
+  const {
+    downloadPDF,
+    downloadVectorPdf,
+    downloadDocx,
+    downloadPNG,
+    downloadJPEG,
+    printResume,
+    exportJSON,
+    copyPlainText,
+  } = useResumeExport();
 
   const theme = useMemo<ResumeTheme>(() => {
     const current = params.get("theme");
@@ -881,13 +890,57 @@ const ResumeBuilder = () => {
                   <ChevronDown className="h-3 w-3 opacity-80" />
                 </Button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56 rounded-2xl p-1.5">
-                <DropdownMenuLabel className="text-xs">PDF & Print</DropdownMenuLabel>
+              <DropdownMenuContent align="end" className="w-60 rounded-2xl p-1.5">
+                <DropdownMenuLabel className="text-xs">PDF, DOCX & Print</DropdownMenuLabel>
                 <DropdownMenuItem
                   onClick={() => void downloadPDF(`${slugBase}.pdf`)}
                   className="gap-2 text-xs cursor-pointer rounded-xl"
                 >
-                  <FileDown className="h-4 w-4 text-rose-500" /> Download PDF (Multi-Page)
+                  <FileDown className="h-4 w-4 text-rose-500" /> Download PDF (Preview Match)
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() =>
+                    void downloadVectorPdf(
+                      {
+                        title,
+                        theme,
+                        data,
+                        styling: {
+                          customAccent,
+                          customTextColor,
+                          customBorderColor,
+                          customFontSize,
+                          customFontFamily,
+                        },
+                      },
+                      `${slugBase}-vector.pdf`
+                    )
+                  }
+                  className="gap-2 text-xs cursor-pointer rounded-xl"
+                >
+                  <FileDown className="h-4 w-4 text-indigo-500" /> Download Vector PDF (ReportLab)
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() =>
+                    void downloadDocx(
+                      {
+                        title,
+                        theme,
+                        data,
+                        styling: {
+                          customAccent,
+                          customTextColor,
+                          customBorderColor,
+                          customFontSize,
+                          customFontFamily,
+                        },
+                      },
+                      `${slugBase}.docx`
+                    )
+                  }
+                  className="gap-2 text-xs cursor-pointer rounded-xl"
+                >
+                  <FileText className="h-4 w-4 text-sky-500" /> Download Editable DOCX
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={printResume}
