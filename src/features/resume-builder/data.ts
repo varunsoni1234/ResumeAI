@@ -1,5 +1,90 @@
 import type { ResumeData, ResumeTheme } from "./types";
 
+export const blankResumeData: ResumeData = {
+  linkedin: "",
+  github: "",
+  portfolio: "",
+  website: "",
+  name: "",
+  headline: "",
+  email: "",
+  phone: "",
+  location: "",
+  summary: "",
+  skills: "",
+  education: [],
+  experience: [],
+  projects: [],
+  certifications: [],
+  achievements: [],
+  languages: [],
+  customSections: [],
+  sectionOrder: [
+    "summary",
+    "skills",
+    "experience",
+    "projects",
+    "education",
+    "certifications",
+    "achievements",
+    "languages",
+  ],
+  hiddenSections: [],
+  targetJobTitle: "",
+  targetJobDescription: "",
+};
+
+const SAMPLE_NAMES = new Set(["john doe", "dr. alex rivera", "emily zhang", "marcus vance"]);
+const SAMPLE_EMAILS = new Set([
+  "john.doe@example.com",
+  "alex.rivera@ai-research.org",
+  "emily.zhang@alumni.edu",
+  "marcus.vance@executive.io",
+]);
+const SAMPLE_URL_MARKERS = [
+  "johndoe",
+  "alex-rivera-ds",
+  "alexrivera",
+  "emilyzhang",
+  "marcus-vance-pm",
+  "marcusvance",
+];
+
+export function isSampleResumeData(data?: Partial<ResumeData> | null): boolean {
+  if (!data) return false;
+  const name = (data.name || "").trim().toLowerCase();
+  const email = (data.email || "").trim().toLowerCase();
+  const linksBlob = [data.linkedin, data.github, data.portfolio, data.website]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
+  return (
+    SAMPLE_NAMES.has(name) ||
+    SAMPLE_EMAILS.has(email) ||
+    SAMPLE_URL_MARKERS.some((marker) => linksBlob.includes(marker))
+  );
+}
+
+export function createCleanUserResumeData(
+  fullName?: string | null,
+  email?: string | null,
+): ResumeData {
+  return {
+    ...blankResumeData,
+    name: (fullName || "").trim(),
+    email: (email || "").trim(),
+    education: [],
+    experience: [],
+    projects: [],
+    certifications: [],
+    achievements: [],
+    languages: [],
+    customSections: [],
+    sectionOrder: [...(blankResumeData.sectionOrder || [])],
+    hiddenSections: [],
+  };
+}
+
 export const defaultResumeData: ResumeData = {
   linkedin: "https://linkedin.com/in/johndoe",
   github: "https://github.com/johndoe",
@@ -49,7 +134,10 @@ export const defaultResumeData: ResumeData = {
     { language: "English", proficiency: "Native / Bilingual" },
     { language: "Spanish", proficiency: "Professional Working" },
   ],
-  sectionOrder: ["summary", "skills", "experience", "projects", "education", "certifications", "languages"],
+  achievements: [
+    { title: "Cloud Architecture Excellence Award", issuer: "Engineering Summit", year: "2023", desc: "Recognized for multi-region microservices reliability." },
+  ],
+  sectionOrder: ["summary", "skills", "experience", "projects", "education", "certifications", "achievements", "languages"],
   hiddenSections: [],
 };
 
