@@ -1,11 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.api.deps import get_current_user
+from app.core.rate_limit import rate_limit_dependency
 from app.models.user import User
 from app.schemas.portfolio import PortfolioExtractRequest, PortfolioExtractResponse
 from app.services import portfolio_extractor
 
-router = APIRouter()
+router = APIRouter(
+    dependencies=[Depends(rate_limit_dependency("portfolio", max_requests=20, window_seconds=60))]
+)
 
 
 @router.post("/extract", response_model=PortfolioExtractResponse)
