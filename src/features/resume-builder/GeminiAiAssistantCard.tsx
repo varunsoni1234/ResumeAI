@@ -40,9 +40,10 @@ export function GeminiAiAssistantCard({
   const [jdAnalysis, setJdAnalysis] = useState<AnalyzeJdResponse | null>(null);
   const [improvements, setImprovements] = useState<ImproveResumeResponse | null>(null);
   const [rewritePreview, setRewritePreview] = useState<RewriteResumeResponse | null>(null);
+  const [confirmPossessSkill, setConfirmPossessSkill] = useState(false);
 
   const jdText = (data.targetJobDescription || "").trim();
-  const targetRole = (data.targetJobTitle || data.experience?.[0]?.role || "").trim();
+  const targetRole = (data.headline || data.targetJobTitle || data.experience?.[0]?.role || "").trim();
 
   const existingSkillsLower = new Set(
     (data.skills || "")
@@ -53,10 +54,14 @@ export function GeminiAiAssistantCard({
 
   const appendSkill = (skill: string) => {
     if (existingSkillsLower.has(skill.toLowerCase())) return;
+    if (!confirmPossessSkill) {
+      toast.info("Confirm that you genuinely hold a skill before adding it.");
+      return;
+    }
     const current = (data.skills || "").trim();
     const updated = current ? `${current}, ${skill}` : skill;
     onUpdateField("skills", updated);
-    toast.success(`Added "${skill}" to Skills`);
+    toast.success(`Added verified skill "${skill}"`);
   };
 
   const handleAnalyzeJd = async () => {
@@ -230,10 +235,19 @@ export function GeminiAiAssistantCard({
               </div>
 
               {jdAnalysis.required_skills.length > 0 && (
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <p className="text-[11px] font-medium text-muted-foreground">
-                    Required Skills (click + to add missing skills):
+                    Required Skills (gap check — only add skills you genuinely hold):
                   </p>
+                  <label className="flex items-center gap-1.5 text-[10px] text-amber-600 dark:text-amber-400 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={confirmPossessSkill}
+                      onChange={(e) => setConfirmPossessSkill(e.target.checked)}
+                      className="rounded border-border"
+                    />
+                    I confirm I genuinely hold the skill I click below (never add unpossessed skills).
+                  </label>
                   <div className="flex flex-wrap gap-1">
                     {jdAnalysis.required_skills.map((skill) => {
                       const has = existingSkillsLower.has(skill.toLowerCase());
@@ -242,11 +256,13 @@ export function GeminiAiAssistantCard({
                           key={skill}
                           type="button"
                           onClick={() => appendSkill(skill)}
-                          disabled={has}
+                          disabled={has || !confirmPossessSkill}
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] border transition-colors ${
                             has
                               ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 cursor-default"
-                              : "bg-card hover:bg-primary/10 border-border text-foreground cursor-pointer"
+                              : confirmPossessSkill
+                              ? "bg-card hover:bg-primary/10 border-border text-foreground cursor-pointer"
+                              : "bg-muted/40 border-border/60 text-muted-foreground cursor-not-allowed opacity-75"
                           }`}
                         >
                           {has ? <Check className="h-2.5 w-2.5" /> : <Plus className="h-2.5 w-2.5 text-primary" />}
