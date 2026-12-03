@@ -240,6 +240,65 @@ const isValidHttpUrl = (value: string) => {
   }
 };
 
+const MISSING_FIELD_LABELS: Record<string, string> = {
+  full_name: "Full Name",
+  name: "Full Name",
+  email: "Email",
+  phone: "Phone Number",
+  location: "Location",
+  summary: "Summary",
+  skills: "Skills",
+  education: "Education",
+  experience: "Work Experience",
+  projects: "Projects",
+};
+
+const isExtractedFieldPresent = (fieldKey: string, resume: ResumeData): boolean => {
+  switch (fieldKey) {
+    case "full_name":
+    case "name":
+      return Boolean(resume.name.trim());
+    case "email":
+      return Boolean(resume.email.trim());
+    case "phone":
+      return Boolean(resume.phone.trim());
+    case "location":
+      return Boolean(resume.location.trim());
+    case "summary":
+      return Boolean(resume.summary.trim());
+    case "skills":
+      return Boolean(resume.skills.trim());
+    case "education":
+      return resume.education.some((item) => Boolean(item.school.trim() || item.degree.trim()));
+    case "experience":
+      return resume.experience.some((item) => Boolean(item.company.trim() || item.role.trim() || item.desc.trim()));
+    case "projects":
+      return resume.projects.some((item) => Boolean(item.name.trim() || item.desc.trim()));
+    default:
+      return false;
+  }
+};
+
+const formatMissingFieldLabel = (fieldKey: string): string =>
+  MISSING_FIELD_LABELS[fieldKey] ||
+  fieldKey
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+
+export const getRemainingMissingFieldLabels = (prompts: string[], resume: ResumeData): string[] => {
+  const seen = new Set<string>();
+  const labels: string[] = [];
+  for (const key of prompts) {
+    if (isExtractedFieldPresent(key, resume)) continue;
+    const label = formatMissingFieldLabel(key);
+    if (!seen.has(label)) {
+      seen.add(label);
+      labels.push(label);
+    }
+  }
+  return labels;
+};
+
 const ResumeBuilder = () => {
   const [params, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -352,6 +411,10 @@ const ResumeBuilder = () => {
   const [extractionSources, setExtractionSources] = useState<ExtractedSourceStatus[]>([]);
   const [extractionErrors, setExtractionErrors] = useState<string[]>([]);
   const [missingInfoPrompts, setMissingInfoPrompts] = useState<string[]>([]);
+  const remainingMissingFieldLabels = useMemo(
+    () => getRemainingMissingFieldLabels(missingInfoPrompts, data),
+    [missingInfoPrompts, data],
+  );
   const [githubRepoSummary, setGithubRepoSummary] = useState<string>("");
   const [syncingProfile, setSyncingProfile] = useState(false);
   const [aiGeneratorOpen, setAiGeneratorOpen] = useState(false);
@@ -1541,10 +1604,10 @@ const ResumeBuilder = () => {
                         ))}
                       </div>
                     )}
-                    {missingInfoPrompts.length > 0 && (
+                    {remainingMissingFieldLabels.length > 0 && (
                       <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">
                         <span className="font-semibold">Still needed from you: </span>
-                        {missingInfoPrompts.join(" • ")}
+                        {remainingMissingFieldLabels.join(" • ")}
                       </div>
                     )}
                     {extractionSources.length > 0 && (
