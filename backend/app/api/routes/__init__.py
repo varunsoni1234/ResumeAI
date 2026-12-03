@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.routes import ai, ats, auth, contact, health, resumes
+from app.api.routes import ai, ats, auth, contact, health, portfolio, resumes
 
 api_router = APIRouter()
 api_router.include_router(health.router, tags=["Health"])
@@ -8,4 +8,5 @@ api_router.include_router(auth.router, prefix="/auth", tags=["Auth & Profile"])
 api_router.include_router(resumes.router, prefix="/resumes", tags=["Resumes"])
 api_router.include_router(ai.router, prefix="/ai", tags=["AI"])
 api_router.include_router(ats.router, prefix="/ats", tags=["ATS Scoring"])
+api_router.include_router(portfolio.router, prefix="/portfolio", tags=["Portfolio Extraction"])
 api_router.include_router(contact.router, prefix="/contact", tags=["Contact"])

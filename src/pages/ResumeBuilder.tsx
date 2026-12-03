@@ -64,8 +64,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { useAuth } from "@/context/AuthContext";
-import { api, type RewriteResumeResponse } from "@/lib/api";
-import { supabase } from "@/integrations/supabase/client";
+import { api, type ExtractedSourceStatus, type RewriteResumeResponse } from "@/lib/api";
 import {
   defaultResumeData,
   demoProfiles,
@@ -318,6 +317,9 @@ const ResumeBuilder = () => {
   const [summarySource, setSummarySource] = useState<"gemini" | "fallback">("fallback");
   const [summaryLoading, setSummaryLoading] = useState(false);
   const [enhancingIndex, setEnhancingIndex] = useState<{ type: "exp" | "proj"; index: number } | null>(null);
+  const [pastedProfileText, setPastedProfileText] = useState("");
+  const [showPasteProfile, setShowPasteProfile] = useState(false);
+  const [extractionSources, setExtractionSources] = useState<ExtractedSourceStatus[]>([]);
 
   const { downloadPDF, downloadPNG, downloadJPEG, printResume, exportJSON, copyPlainText } = useResumeExport();
 
@@ -613,8 +615,9 @@ const ResumeBuilder = () => {
       website: data.website.trim(),
     };
     const providedLinks = Object.values(links).filter(Boolean);
-    if (providedLinks.length === 0) {
-      toast.error("Paste at least one link first.");
+    const pastedText = pastedProfileText.trim();
+    if (providedLinks.length === 0 && !pastedText) {
+      toast.error("Paste at least one URL or profile text snippet first.");
       return;
     }
     const invalidLink = providedLinks.find((link) => !isValidHttpUrl(link));
@@ -624,37 +627,76 @@ const ResumeBuilder = () => {
     }
 
     setIsImporting(true);
-    const { data: response, error } = await supabase.functions.invoke("auto-fill-resume", {
-      body: links,
-    });
-    setIsImporting(false);
+    try {
+      const response = await api.extractPortfolio({
+        github: links.github || undefined,
+        linkedin: links.linkedin || undefined,
+        portfolio: links.portfolio || undefined,
+        website: links.website || undefined,
+        pasted_text: pastedText || undefined,
+        use_ai_refinement: true,
+      });
 
-    if (error || !response?.resumeData) {
-      toast.error("Could not fetch profile data. Try adding public links.");
-      return;
+      setExtractionSources(response.sources);
+      const ext = response.extracted;
+
+      setData((prev) => {
+        const currentSkills = (prev.skills || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const existingSet = new Set(currentSkills.map((s) => s.toLowerCase()));
+        const mergedSkills = [...currentSkills];
+        for (const s of ext.skills || []) {
+          if (!existingSet.has(s.toLowerCase())) {
+            existingSet.add(s.toLowerCase());
+            mergedSkills.push(s);
+          }
+        }
+
+        const existingProjNames = new Set(prev.projects.map((p) => p.name.trim().toLowerCase()));
+        const mergedProjects = [
+          ...prev.projects,
+          ...(ext.projects || []).filter((p) => p.name.trim() && !existingProjNames.has(p.name.trim().toLowerCase())),
+        ];
+
+        return {
+          ...prev,
+          name: prev.name.trim() ? prev.name : ext.name || prev.name,
+          email: prev.email.trim() ? prev.email : ext.email || prev.email,
+          location: prev.location.trim() ? prev.location : ext.location || prev.location,
+          summary: prev.summary.trim().length > 40 ? prev.summary : ext.summary || prev.summary,
+          skills: mergedSkills.join(", "),
+          linkedin: links.linkedin || ext.discovered_links?.linkedin || prev.linkedin,
+          github: links.github || ext.discovered_links?.github || prev.github,
+          portfolio: links.portfolio || prev.portfolio,
+          website: links.website || ext.discovered_links?.website || prev.website,
+          experience:
+            ext.experience && ext.experience.length > 0 && prev.experience.length === 0
+              ? ext.experience
+              : ext.experience && ext.experience.length > 0
+              ? [...prev.experience, ...ext.experience]
+              : prev.experience,
+          education:
+            ext.education && ext.education.length > 0 && prev.education.length === 0
+              ? ext.education
+              : prev.education,
+          projects: mergedProjects,
+        };
+      });
+      setSaveStatus("Unsaved Changes");
+
+      const okSources = response.sources.filter((s) => s.status === "extracted" || s.status === "partial");
+      if (okSources.length > 0) {
+        toast.success(`Extracted details from ${okSources.length} source(s)!`);
+      } else {
+        toast.info("Sources processed with warnings — see extraction status below.");
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not extract profile data.");
+    } finally {
+      setIsImporting(false);
     }
-    const imported = response.resumeData as Partial<ResumeData>;
-    setData((prev) => ({
-      ...prev,
-      ...imported,
-      linkedin: links.linkedin || prev.linkedin,
-      github: links.github || prev.github,
-      portfolio: links.portfolio || prev.portfolio,
-      website: links.website || prev.website,
-      education:
-        Array.isArray(imported.education) && imported.education.length > 0
-          ? imported.education
-          : prev.education,
-      experience:
-        Array.isArray(imported.experience) && imported.experience.length > 0
-          ? imported.experience
-          : prev.experience,
-      projects:
-        Array.isArray(imported.projects) && imported.projects.length > 0
-          ? imported.projects
-          : prev.projects,
-    }));
-    toast.success("Resume auto-filled from your profile links.");
   };
 
   const handleJSONImport = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1024,6 +1066,27 @@ const ResumeBuilder = () => {
                         className="h-9 text-xs bg-background/60"
                       />
                     </div>
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowPasteProfile((v) => !v)}
+                        className="text-[11px] font-medium text-primary hover:underline flex items-center gap-1"
+                      >
+                        {showPasteProfile ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
+                        {showPasteProfile
+                          ? "Hide pasted LinkedIn / profile text"
+                          : "Optional: Paste LinkedIn About/Experience text"}
+                      </button>
+                      {showPasteProfile && (
+                        <Textarea
+                          placeholder="If LinkedIn restricts public access, paste your About / Experience / Skills text here..."
+                          value={pastedProfileText}
+                          onChange={(e) => setPastedProfileText(e.target.value)}
+                          rows={3}
+                          className="text-xs bg-background/60"
+                        />
+                      )}
+                    </div>
                     <Button
                       onClick={handleAutoFill}
                       disabled={isImporting}
@@ -1034,14 +1097,35 @@ const ResumeBuilder = () => {
                     >
                       {isImporting ? (
                         <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Extracting profile details...
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Extracting portfolio details...
                         </>
                       ) : (
                         <>
-                          <Sparkles className="h-3.5 w-3.5 text-primary" /> Auto-Fill from Profile Links
+                          <Sparkles className="h-3.5 w-3.5 text-primary" /> Extract from Portfolio & Links
                         </>
                       )}
                     </Button>
+                    {extractionSources.length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        {extractionSources.map((src, idx) => (
+                          <div
+                            key={`${src.platform}-${idx}`}
+                            className={`p-2 rounded-lg border text-[11px] flex items-start justify-between gap-2 ${
+                              src.status === "extracted"
+                                ? "bg-emerald-500/5 border-emerald-500/20 text-foreground"
+                                : src.status === "partial"
+                                ? "bg-blue-500/5 border-blue-500/20 text-foreground"
+                                : "bg-amber-500/5 border-amber-500/30 text-amber-800 dark:text-amber-200"
+                            }`}
+                          >
+                            <span className="leading-snug">{src.message}</span>
+                            <Badge variant="outline" className="text-[9px] uppercase shrink-0">
+                              {src.platform}
+                            </Badge>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </StudioCard>
 
                   {/* Stage 1 Gemini AI Coach: JD Analysis, Suggestions & Rewriting */}

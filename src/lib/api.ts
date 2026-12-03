@@ -241,6 +241,40 @@ export interface AtsHistoryItem {
   created_at: string;
 }
 
+export interface PortfolioExtractPayload {
+  github?: string;
+  linkedin?: string;
+  portfolio?: string;
+  website?: string;
+  pasted_text?: string;
+  use_ai_refinement?: boolean;
+}
+
+export interface ExtractedSourceStatus {
+  url: string;
+  platform: "github" | "linkedin" | "portfolio" | "website" | "pasted_text";
+  status: "extracted" | "partial" | "inaccessible" | "permitted_only";
+  message: string;
+  items_found: number;
+}
+
+export interface PortfolioExtractResponse {
+  sources: ExtractedSourceStatus[];
+  extracted: {
+    name?: string | null;
+    email?: string | null;
+    location?: string | null;
+    summary?: string | null;
+    skills: string[];
+    experience: { company: string; role: string; period: string; desc: string }[];
+    projects: { name: string; tech: string; desc: string }[];
+    education: { school: string; degree: string; year: string }[];
+    discovered_links: Record<string, string>;
+  };
+  ai_refined: boolean;
+  warnings: string[];
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -387,4 +421,10 @@ export const api = {
     request<AtsHistoryItem[]>(
       resumeId ? `/ats/history?resume_id=${encodeURIComponent(resumeId)}` : "/ats/history"
     ),
+  extractPortfolio: (payload: PortfolioExtractPayload) =>
+    request<PortfolioExtractResponse>("/portfolio/extract", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: 25000,
+    }),
 };
