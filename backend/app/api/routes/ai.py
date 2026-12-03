@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends
 
 from app.api.deps import get_current_user
+from app.core.rate_limit import rate_limit_dependency
 from app.models.user import User
 from app.schemas.ai import (
     AiStatusResponse,
@@ -17,7 +18,9 @@ from app.schemas.ai import (
 )
 from app.services import gemini_service
 
-router = APIRouter()
+router = APIRouter(
+    dependencies=[Depends(rate_limit_dependency("ai", max_requests=25, window_seconds=60))]
+)
 
 
 @router.get("/status", response_model=AiStatusResponse)
