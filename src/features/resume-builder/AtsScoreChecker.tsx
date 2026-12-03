@@ -1,188 +1,417 @@
-import { useMemo } from "react";
-import type { ResumeData } from "./types";
-import { CheckCircle2, AlertCircle, Sparkles, TrendingUp, Award, FileCheck } from "lucide-react";
-import { Progress } from "@/components/ui/progress";
+import { useCallback, useEffect, useState } from "react";
+import {
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  FileCheck,
+  History,
+  Info,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Sliders,
+  Target,
+} from "lucide-react";
+import { toast } from "sonner";
+
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Progress } from "@/components/ui/progress";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
+import { useAuth } from "@/context/AuthContext";
+import {
+  api,
+  type AtsEvaluateResponse,
+  type AtsHistoryItem,
+  type AtsWeightsConfig,
+} from "@/lib/api";
+import type { ResumeData } from "./types";
 
 interface AtsScoreCheckerProps {
   data: ResumeData;
+  resumeId?: string | null;
+  onUpdateField?: <K extends keyof ResumeData>(field: K, value: ResumeData[K]) => void;
 }
 
-const ACTION_VERBS = [
-  "architected", "spearheaded", "engineered", "developed", "built", "optimized",
-  "deployed", "designed", "implemented", "reduced", "increased", "boosted",
-  "accelerated", "automated", "mentored", "orchestrated", "launched", "generated",
-  "integrated", "scaled", "collaborated", "managed", "led", "streamlined", "executed"
+const DEFAULT_CUSTOM_WEIGHTS: AtsWeightsConfig = {
+  keyword_matching: 20,
+  jd_relevance: 20,
+  skills: 15,
+  experience: 20,
+  education: 10,
+  structure_readability: 15,
+};
+
+const WEIGHT_LABELS: { key: keyof AtsWeightsConfig; label: string }[] = [
+  { key: "keyword_matching", label: "Keywords" },
+  { key: "jd_relevance", label: "TF-IDF JD" },
+  { key: "skills", label: "Skills" },
+  { key: "experience", label: "Experience" },
+  { key: "education", label: "Education" },
+  { key: "structure_readability", label: "Structure" },
 ];
 
-export const AtsScoreChecker = ({ data }: AtsScoreCheckerProps) => {
-  const analysis = useMemo(() => {
-    let score = 0;
-    const checks: { label: string; passed: boolean; tip: string; points: number }[] = [];
+export const AtsScoreChecker = ({ data, resumeId, onUpdateField }: AtsScoreCheckerProps) => {
+  const { user } = useAuth();
+  const [result, setResult] = useState<AtsEvaluateResponse | null>(null);
+  const [history, setHistory] = useState<AtsHistoryItem[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [showWeights, setShowWeights] = useState(false);
+  const [useCustomWeights, setUseCustomWeights] = useState(false);
+  const [weights, setWeights] = useState<AtsWeightsConfig>(DEFAULT_CUSTOM_WEIGHTS);
+  const [showHistory, setShowHistory] = useState(false);
 
-    // 1. Contact Information
-    const hasName = Boolean(data.name?.trim());
-    const hasEmail = Boolean(data.email?.trim() && data.email.includes("@"));
-    const hasPhone = Boolean(data.phone?.trim());
-    const hasLocation = Boolean(data.location?.trim());
-    const hasLinks = Boolean(data.linkedin?.trim() || data.github?.trim() || data.portfolio?.trim());
+  const runAnalysis = useCallback(
+    async (saveHistory = true) => {
+      if (!user) return;
+      setLoading(true);
+      setErrorMsg(null);
+      try {
+        const res = await api.atsEvaluate({
+          resume_id: resumeId || null,
+          resume_data: data as unknown as Record<string, unknown>,
+          target_role: data.targetJobTitle || data.experience?.[0]?.role || null,
+          job_description: data.targetJobDescription || null,
+          weights: useCustomWeights ? weights : undefined,
+          save_history: saveHistory,
+        });
+        setResult(res);
+        if (onUpdateField && saveHistory && res.overall_score !== data.atsScore) {
+          onUpdateField("atsScore", res.overall_score);
+        }
+        try {
+          const hist = await api.atsHistory(resumeId || null);
+          setHistory(hist);
+        } catch {
+          // Non-fatal if history list fails
+        }
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "Failed to run ML ATS evaluation.";
+        setErrorMsg(msg);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [user, resumeId, data, useCustomWeights, weights, onUpdateField]
+  );
 
-    const contactPassed = hasName && hasEmail && hasPhone && hasLocation;
-    checks.push({
-      label: "Complete Contact Information",
-      passed: contactPassed,
-      tip: contactPassed
-        ? "Name, verified email, phone, and location are present."
-        : "Ensure full name, email, phone number, and location are filled out.",
-      points: 20,
-    });
-    if (contactPassed) score += 20;
+  // Run initial evaluation when opening ATS tab cleanly
+  useEffect(() => {
+    if (user && !result && !loading) {
+      void runAnalysis(false);
+    }
+    // Intentionally run on initial mount/auth hydration only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
 
-    // 2. Online Profile Presence
-    checks.push({
-      label: "Professional Online Profiles (LinkedIn / GitHub)",
-      passed: hasLinks,
-      tip: hasLinks
-        ? "Professional profile links included."
-        : "Add your LinkedIn, GitHub, or Portfolio URL for higher ATS credibility.",
-      points: 10,
-    });
-    if (hasLinks) score += 10;
+  const existingSkillsLower = new Set(
+    (data.skills || "")
+      .split(",")
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
 
-    // 3. Professional Summary Depth
-    const summaryWords = data.summary?.trim() ? data.summary.trim().split(/\s+/).length : 0;
-    const summaryPassed = summaryWords >= 20 && summaryWords <= 120;
-    checks.push({
-      label: "Targeted Professional Summary",
-      passed: summaryPassed,
-      tip: summaryPassed
-        ? `Great summary length (${summaryWords} words).`
-        : summaryWords < 20
-        ? "Summary is too short. Aim for 30-80 words highlighting your core value."
-        : "Summary is too long. Keep it concise under 100 words.",
-      points: 15,
-    });
-    if (summaryPassed) score += 15;
-
-    // 4. Skills Section
-    const skillsList = data.skills?.split(",").map((s) => s.trim()).filter(Boolean) || [];
-    const skillsPassed = skillsList.length >= 6;
-    checks.push({
-      label: "Keyword-Rich Skills List (6+ skills)",
-      passed: skillsPassed,
-      tip: skillsPassed
-        ? `${skillsList.length} relevant technical/core skills listed.`
-        : "List at least 6-12 specific industry skills and technologies.",
-      points: 15,
-    });
-    if (skillsPassed) score += 15;
-
-    // 5. Action Verbs in Experience
-    const allExpText = data.experience.map((e) => `${e.role} ${e.desc}`).join(" ").toLowerCase();
-    const matchedVerbs = ACTION_VERBS.filter((v) => allExpText.includes(v));
-    const verbsPassed = matchedVerbs.length >= 3;
-    checks.push({
-      label: "Strong Action Verbs in Experience",
-      passed: verbsPassed,
-      tip: verbsPassed
-        ? `Found ${matchedVerbs.length} high-impact action verbs (${matchedVerbs.slice(0, 3).join(", ")}...).`
-        : "Use strong action verbs like 'Architected', 'Spearheaded', 'Optimized', 'Automated'.",
-      points: 15,
-    });
-    if (verbsPassed) score += 15;
-
-    // 6. Measurable Metrics & Quantifiable Achievements
-    const metricsRegex = /(\d+[%kKmMbB]?|\$\d+|\d+\+|\b\d+\s*(users|clients|requests|ms|teams|engineers|sales|revenue))/g;
-    const matchedMetrics = allExpText.match(metricsRegex) || [];
-    const metricsPassed = matchedMetrics.length >= 2;
-    checks.push({
-      label: "Quantifiable Impact & Metrics (%, $, numbers)",
-      passed: metricsPassed,
-      tip: metricsPassed
-        ? `Found ${matchedMetrics.length} quantified impact statements.`
-        : "Add numbers or metrics to your achievements (e.g. 'Reduced latency by 40%', 'Managed 8 engineers').",
-      points: 15,
-    });
-    if (metricsPassed) score += 15;
-
-    // 7. Education & Experience Structure
-    const structurePassed = data.experience.length >= 1 && data.education.length >= 1;
-    checks.push({
-      label: "Structured Experience & Education",
-      passed: structurePassed,
-      tip: structurePassed
-        ? "Work experience and education sections are populated."
-        : "Include at least one work experience and one education entry.",
-      points: 10,
-    });
-    if (structurePassed) score += 10;
-
-    return {
-      score: Math.min(score, 100),
-      checks,
-    };
-  }, [data]);
-
-  const getScoreBadge = (score: number) => {
-    if (score >= 85) return { label: "Excellent ATS Match", color: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20" };
-    if (score >= 70) return { label: "Good ATS Match", color: "bg-blue-500/10 text-blue-600 border-blue-500/20" };
-    if (score >= 50) return { label: "Moderate Compatibility", color: "bg-amber-500/10 text-amber-600 border-amber-500/20" };
-    return { label: "Needs Optimization", color: "bg-rose-500/10 text-rose-600 border-rose-500/20" };
+  const addMissingKeyword = (keyword: string) => {
+    if (!onUpdateField || existingSkillsLower.has(keyword.toLowerCase())) return;
+    const current = (data.skills || "").trim();
+    onUpdateField("skills", current ? `${current}, ${keyword}` : keyword);
+    toast.success(`Added "${keyword}" to Skills — click Analyze to recalculate`);
   };
 
-  const badge = getScoreBadge(analysis.score);
+  const getBandStyle = (band: AtsEvaluateResponse["readiness_band"]) => {
+    if (band === "Excellent") return "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30";
+    if (band === "Strong") return "bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30";
+    if (band === "Moderate") return "bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30";
+    return "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30";
+  };
 
   return (
-    <div className="bg-card border border-border rounded-2xl p-5 space-y-4 shadow-sm">
-      <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
-        <div className="flex items-center gap-2">
-          <div className="h-8 w-8 rounded-lg bg-primary/10 text-primary flex items-center justify-center">
-            <FileCheck className="h-4 w-4" />
+    <div className="glass-panel rounded-2xl border border-border/80 p-5 space-y-4">
+      {/* Header & Score Dial */}
+      <div className="flex items-start justify-between gap-3 border-b border-border/60 pb-3.5">
+        <div className="flex items-center gap-2.5">
+          <div className="h-9 w-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <FileCheck className="h-4.5 w-4.5" />
           </div>
           <div>
-            <h4 className="font-display font-semibold text-sm text-foreground flex items-center gap-1.5">
-              ATS Compatibility Analyzer
+            <h4 className="font-display font-semibold text-sm text-foreground flex items-center gap-2">
+              NLP & TF-IDF ATS Engine
             </h4>
-            <p className="text-[11px] text-muted-foreground">Scans keyword density, structure, and action verbs</p>
+            <p className="text-[11px] text-muted-foreground">
+              {result
+                ? `${result.mode === "jd_matched" ? "JD-Matched Mode" : "Role Baseline Mode"} • ${result.target_role_used}`
+                : "Evaluates TF-IDF similarity, keywords, skills, impact, and structure"}
+            </p>
           </div>
         </div>
-        <div className="text-right">
+
+        <div className="text-right shrink-0">
           <div className="text-2xl font-bold font-display text-foreground leading-none">
-            {analysis.score}<span className="text-xs text-muted-foreground font-normal">/100</span>
+            {result ? result.overall_score : "--"}
+            <span className="text-xs text-muted-foreground font-normal">/100</span>
           </div>
-          <Badge variant="outline" className={`text-[10px] mt-1 font-medium ${badge.color}`}>
-            {badge.label}
-          </Badge>
+          {result && (
+            <Badge variant="outline" className={`text-[10px] mt-1 font-medium ${getBandStyle(result.readiness_band)}`}>
+              {result.readiness_band} Readiness
+            </Badge>
+          )}
         </div>
       </div>
 
-      <Progress value={analysis.score} className="h-2" />
+      {/* Controls: Target JD & Weights */}
+      <div className="space-y-2.5">
+        {onUpdateField && (
+          <div className="space-y-1">
+            <Label className="text-[11px] text-muted-foreground">
+              Target Job Description (paste JD or HTML snippet for TF-IDF alignment)
+            </Label>
+            <Textarea
+              placeholder="Paste full Job Description here to measure semantic similarity and missing keywords..."
+              value={data.targetJobDescription || ""}
+              onChange={(e) => onUpdateField("targetJobDescription", e.target.value)}
+              rows={3}
+              className="text-xs bg-background/60"
+            />
+          </div>
+        )}
 
-      <div className="space-y-2.5 pt-1">
-        {analysis.checks.map((check, idx) => (
-          <div
-            key={idx}
-            className={`p-2.5 rounded-xl border text-xs transition-colors flex items-start gap-2.5 ${
-              check.passed
-                ? "bg-emerald-500/5 border-emerald-500/20 text-foreground"
-                : "bg-muted/40 border-border text-muted-foreground"
-            }`}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => void runAnalysis(true)}
+            disabled={loading || !user}
+            className="flex-1 h-8 text-xs gap-1.5 rounded-xl hero-gradient text-primary-foreground"
           >
-            {check.passed ? (
-              <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
-            ) : (
-              <AlertCircle className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
-            )}
-            <div className="flex-1 space-y-0.5">
-              <div className="flex items-center justify-between font-medium text-foreground text-[11px]">
-                <span>{check.label}</span>
-                <span className="text-[10px] text-muted-foreground">{check.passed ? `+${check.points} pts` : `0/${check.points}`}</span>
-              </div>
-              <p className="text-[11px] text-muted-foreground leading-relaxed">{check.tip}</p>
+            {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            {loading ? "Scoring Resume..." : "Run ML ATS Analysis"}
+          </Button>
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => setShowWeights((v) => !v)}
+            className="h-8 text-[11px] gap-1 rounded-xl bg-background/60"
+          >
+            <Sliders className="h-3.5 w-3.5 text-primary" />
+            Weights
+          </Button>
+        </div>
+
+        {showWeights && (
+          <div className="rounded-xl border border-border/70 bg-background/60 p-3 space-y-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-[11px] font-medium cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={useCustomWeights}
+                  onChange={(e) => setUseCustomWeights(e.target.checked)}
+                  className="rounded border-border"
+                />
+                Use custom weighted scoring (auto-normalized to 100)
+              </label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setWeights(DEFAULT_CUSTOM_WEIGHTS)}
+                className="h-6 text-[10px] px-2"
+              >
+                Reset
+              </Button>
+            </div>
+            <div className="grid grid-cols-3 gap-2">
+              {WEIGHT_LABELS.map(({ key, label }) => (
+                <div key={key} className="space-y-1">
+                  <Label className="text-[10px] text-muted-foreground">{label}</Label>
+                  <Input
+                    type="number"
+                    min={1}
+                    max={60}
+                    disabled={!useCustomWeights}
+                    value={weights[key]}
+                    onChange={(e) => {
+                      const val = Math.max(1, Math.min(60, Number(e.target.value) || 1));
+                      setWeights((prev) => ({ ...prev, [key]: val }));
+                    }}
+                    className="h-7 text-xs px-2"
+                  />
+                </div>
+              ))}
             </div>
           </div>
-        ))}
+        )}
       </div>
+
+      {errorMsg && (
+        <div className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-xs text-destructive">
+          {errorMsg}
+        </div>
+      )}
+
+      {result && (
+        <>
+          <div className="space-y-1.5">
+            <Progress value={result.overall_score} className="h-2" />
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+              <span>TF-IDF Cosine Similarity: <strong className="text-foreground">{result.tfidf_cosine_similarity.toFixed(2)}</strong></span>
+              <span>
+                Words: <strong className="text-foreground">{result.stats.word_count ?? 0}</strong> • Action Verbs:{" "}
+                <strong className="text-foreground">{result.stats.action_verb_count ?? 0}</strong> • Metrics:{" "}
+                <strong className="text-foreground">{result.stats.quantified_metrics_count ?? 0}</strong>
+              </span>
+            </div>
+          </div>
+
+          {/* Anti-Stuffing / Readability Warnings */}
+          {result.warnings.length > 0 && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-1 text-xs">
+              {result.warnings.map((w, i) => (
+                <div key={i} className="flex items-start gap-2 text-amber-700 dark:text-amber-300 text-[11px]">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                  <span>{w}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Category Breakdown */}
+          <div className="space-y-2">
+            <h5 className="text-xs font-semibold text-foreground flex items-center gap-1.5">
+              <Target className="h-3.5 w-3.5 text-primary" /> Category Breakdown
+            </h5>
+            <div className="space-y-2">
+              {result.categories.map((cat) => (
+                <div
+                  key={cat.key}
+                  className="p-2.5 rounded-xl border border-border/70 bg-background/60 space-y-1.5"
+                >
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="font-medium text-foreground">{cat.label}</span>
+                    <span className="font-semibold text-foreground">
+                      {cat.score}/{cat.max_score} <span className="text-muted-foreground font-normal">({cat.percentage}%)</span>
+                    </span>
+                  </div>
+                  <Progress value={cat.percentage} className="h-1.5" />
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">{cat.explanation}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* Matched & Missing Keywords */}
+          <div className="space-y-2.5">
+            {result.matched_keywords.length > 0 && (
+              <div className="space-y-1">
+                <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                  Matched Keywords ({result.matched_keywords.length})
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {result.matched_keywords.map((kw) => (
+                    <span
+                      key={kw}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20"
+                    >
+                      <Check className="h-2.5 w-2.5" />
+                      {kw}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {result.missing_keywords.length > 0 && (
+              <div className="space-y-1">
+                <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                  Missing Keywords ({result.missing_keywords.length}) — click to add verified skills
+                </span>
+                <div className="flex flex-wrap gap-1">
+                  {result.missing_keywords.map((kw) => (
+                    <button
+                      key={kw}
+                      type="button"
+                      onClick={() => addMissingKeyword(kw)}
+                      disabled={!onUpdateField}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
+                    >
+                      {onUpdateField && <Plus className="h-2.5 w-2.5" />}
+                      {kw}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Actionable Recommendations */}
+          {result.recommendations.length > 0 && (
+            <div className="space-y-2">
+              <h5 className="text-xs font-semibold text-foreground">Actionable Recommendations</h5>
+              <div className="space-y-1.5">
+                {result.recommendations.map((rec, idx) => (
+                  <div
+                    key={idx}
+                    className="p-2.5 rounded-xl border border-border/70 bg-card/70 space-y-1 text-[11px]"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-foreground">{rec.title}</span>
+                      <Badge
+                        variant={rec.priority === "high" ? "destructive" : "secondary"}
+                        className="text-[9px] uppercase"
+                      >
+                        {rec.priority}
+                      </Badge>
+                    </div>
+                    <p className="text-muted-foreground leading-relaxed">{rec.detail}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Evaluation History */}
+          {history.length > 0 && (
+            <div className="border-t border-border/60 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowHistory((v) => !v)}
+                className="w-full flex items-center justify-between text-[11px] font-medium text-muted-foreground hover:text-foreground py-1"
+              >
+                <span className="flex items-center gap-1.5">
+                  <History className="h-3.5 w-3.5" /> Recent Evaluation History ({history.length})
+                </span>
+                {showHistory ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+              </button>
+              {showHistory && (
+                <div className="mt-2 space-y-1.5 max-h-40 overflow-y-auto">
+                  {history.map((item) => (
+                    <div
+                      key={item.id}
+                      className="flex items-center justify-between text-[11px] px-2.5 py-1.5 rounded-lg bg-background/60 border border-border/50"
+                    >
+                      <span className="truncate text-foreground/90">
+                        {item.target_role || "General"} ({item.mode === "jd_matched" ? "JD" : "Role"})
+                      </span>
+                      <span className="font-semibold text-primary shrink-0">{item.overall_score}/100</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Methodology Transparency Note */}
+          <div className="flex items-start gap-1.5 text-[10px] text-muted-foreground pt-1 border-t border-border/50 leading-relaxed">
+            <Info className="h-3 w-3 shrink-0 mt-0.5" />
+            <span>{result.methodology_note}</span>
+          </div>
+        </>
+      )}
     </div>
   );
 };

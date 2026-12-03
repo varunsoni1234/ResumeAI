@@ -16,11 +16,11 @@ class AtsEvaluation(Base):
     __tablename__ = "ats_evaluations"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    resume_id: Mapped[uuid.UUID] = mapped_column(
+    resume_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid,
-        ForeignKey("resumes.id", ondelete="CASCADE"),
+        ForeignKey("resumes.id", ondelete="SET NULL"),
         index=True,
-        nullable=False,
+        nullable=True,
     )
     user_id: Mapped[uuid.UUID] = mapped_column(
         Uuid,

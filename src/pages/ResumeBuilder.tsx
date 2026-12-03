@@ -1774,7 +1774,9 @@ const ResumeBuilder = () => {
                 </>
               )}
 
-              {studioTab === "ats" && <AtsScoreChecker data={data} />}
+              {studioTab === "ats" && (
+                <AtsScoreChecker data={data} resumeId={resumeId} onUpdateField={update} />
+              )}
             </div>
           </div>
 

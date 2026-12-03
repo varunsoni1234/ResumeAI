@@ -44,4 +44,4 @@ class Resume(Base):
     )
 
     user = relationship("User", back_populates="resumes")
-    ats_evaluations = relationship("AtsEvaluation", back_populates="resume", cascade="all, delete-orphan")
+    ats_evaluations = relationship("AtsEvaluation", back_populates="resume", passive_deletes=True)

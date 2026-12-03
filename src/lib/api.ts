@@ -175,6 +175,72 @@ export interface RewriteResumeResponse extends AiMetaResponse {
   notes: string[];
 }
 
+export interface AtsWeightsConfig {
+  keyword_matching: number;
+  jd_relevance: number;
+  skills: number;
+  experience: number;
+  education: number;
+  structure_readability: number;
+}
+
+export interface AtsCategoryScore {
+  key: string;
+  label: string;
+  score: number;
+  max_score: number;
+  percentage: number;
+  explanation: string;
+  tips: string[];
+}
+
+export interface AtsRecommendation {
+  category: string;
+  priority: "high" | "medium" | "low";
+  title: string;
+  detail: string;
+}
+
+export interface AtsEvaluatePayload {
+  resume_id?: string | null;
+  resume_data: Record<string, unknown>;
+  target_role?: string | null;
+  job_description?: string | null;
+  weights?: AtsWeightsConfig;
+  save_history?: boolean;
+}
+
+export interface AtsEvaluateResponse {
+  evaluation_id?: string | null;
+  overall_score: number;
+  readiness_band: "Excellent" | "Strong" | "Moderate" | "Needs Work";
+  mode: "jd_matched" | "role_baseline";
+  target_role_used: string;
+  tfidf_cosine_similarity: number;
+  categories: AtsCategoryScore[];
+  matched_keywords: string[];
+  missing_keywords: string[];
+  stuffed_keywords: string[];
+  warnings: string[];
+  recommendations: AtsRecommendation[];
+  stats: Record<string, number>;
+  weights_used: Record<string, number>;
+  methodology_note: string;
+  created_at?: string | null;
+}
+
+export interface AtsHistoryItem {
+  id: string;
+  resume_id?: string | null;
+  target_role?: string | null;
+  overall_score: number;
+  mode: string;
+  tfidf_cosine_similarity?: number | null;
+  matched_count: number;
+  missing_count: number;
+  created_at: string;
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -309,4 +375,16 @@ export const api = {
       body: JSON.stringify(payload),
       timeoutMs: AI_REQUEST_TIMEOUT_MS,
     }),
+  atsWeights: () =>
+    request<{ jd_matched: AtsWeightsConfig; role_baseline: AtsWeightsConfig }>("/ats/weights"),
+  atsEvaluate: (payload: AtsEvaluatePayload) =>
+    request<AtsEvaluateResponse>("/ats/evaluate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: 15000,
+    }),
+  atsHistory: (resumeId?: string | null) =>
+    request<AtsHistoryItem[]>(
+      resumeId ? `/ats/history?resume_id=${encodeURIComponent(resumeId)}` : "/ats/history"
+    ),
 };
