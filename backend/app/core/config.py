@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite"
     GEMINI_TIMEOUT_SECONDS: float = 25.0
 
+    # Separate Admin Dashboard Authentication (never shared with Firebase user login)
+    ADMIN_JWT_SECRET: str = ""
+    ADMIN_JWT_EXPIRE_MINUTES: int = 480
+    INITIAL_ADMIN_ID: str = "admin"
+    INITIAL_ADMIN_PASSWORD: str = ""
+
     @property
     def cors_origins_list(self) -> List[str]:
         raw = (self.CORS_ORIGINS or "").strip()

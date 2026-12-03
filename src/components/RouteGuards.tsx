@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { Loader2, Sparkles } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
+import { useAdminAuth } from "@/context/AdminAuthContext";
 
 const AuthLoadingScreen = () => (
   <div className="min-h-screen flex items-center justify-center auth-mesh-bg px-4">
@@ -40,4 +41,23 @@ export const RootRedirect = () => {
 
   if (loading) return <AuthLoadingScreen />;
   return <Navigate to={user ? "/dashboard" : "/login"} replace />;
+};
+
+export const AdminProtectedRoute = () => {
+  const { admin, loading } = useAdminAuth();
+  const location = useLocation();
+
+  if (loading) return <AuthLoadingScreen />;
+  if (!admin) return <Navigate to="/admin/login" replace state={{ from: location }} />;
+
+  return <Outlet />;
+};
+
+export const AdminPublicOnlyRoute = () => {
+  const { admin, loading } = useAdminAuth();
+
+  if (loading) return <AuthLoadingScreen />;
+  if (admin) return <Navigate to="/admin" replace />;
+
+  return <Outlet />;
 };

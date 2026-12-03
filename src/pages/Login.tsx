@@ -262,6 +262,11 @@ const Login = () => {
                   Create one free
                 </Link>
               </p>
+              <div className="pt-2 border-t border-border/50 text-center">
+                <Link to="/admin/login" className="text-xs text-muted-foreground hover:text-primary transition-colors">
+                  Administrator Console Sign-In →
+                </Link>
+              </div>
             </div>
           </div>
         </div>

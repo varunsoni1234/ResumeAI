@@ -6,8 +6,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { AuthProvider } from "./context/AuthContext";
+import { AdminAuthProvider } from "./context/AdminAuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
-import { ProtectedRoute, PublicOnlyRoute, RootRedirect } from "./components/RouteGuards";
+import {
+  AdminProtectedRoute,
+  AdminPublicOnlyRoute,
+  ProtectedRoute,
+  PublicOnlyRoute,
+  RootRedirect,
+} from "./components/RouteGuards";
 import Navbar from "./components/Navbar";
 import Footer from "./components/Footer";
 import Login from "./pages/Login";
@@ -19,6 +26,8 @@ const Themes = lazy(() => import("./pages/Themes"));
 const ResumeBuilder = lazy(() => import("./pages/ResumeBuilder"));
 const Profile = lazy(() => import("./pages/Profile"));
 const Contact = lazy(() => import("./pages/Contact"));
+const AdminLogin = lazy(() => import("./pages/AdminLogin"));
+const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
@@ -33,7 +42,8 @@ const PageLoader = () => (
 
 const AppLayout = () => {
   const location = useLocation();
-  const isAuthPage = AUTH_ROUTES.has(location.pathname);
+  const isAdminRoute = location.pathname.startsWith("/admin");
+  const isAuthPage = AUTH_ROUTES.has(location.pathname) || isAdminRoute;
   const hideFooter = isAuthPage || location.pathname === "/builder";
 
   return (
@@ -60,6 +70,14 @@ const AppLayout = () => {
               <Route path="/contact" element={<Contact />} />
             </Route>
 
+            {/* Separate Admin Console (never accessible via Firebase user session) */}
+            <Route element={<AdminPublicOnlyRoute />}>
+              <Route path="/admin/login" element={<AdminLogin />} />
+            </Route>
+            <Route element={<AdminProtectedRoute />}>
+              <Route path="/admin" element={<AdminDashboard />} />
+            </Route>
+
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
@@ -72,15 +90,17 @@ const AppLayout = () => {
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
-      <ThemeProvider>
-        <TooltipProvider>
-          <Toaster />
-          <Sonner />
-          <BrowserRouter>
-            <AppLayout />
-          </BrowserRouter>
-        </TooltipProvider>
-      </ThemeProvider>
+      <AdminAuthProvider>
+        <ThemeProvider>
+          <TooltipProvider>
+            <Toaster />
+            <Sonner />
+            <BrowserRouter>
+              <AppLayout />
+            </BrowserRouter>
+          </TooltipProvider>
+        </ThemeProvider>
+      </AdminAuthProvider>
     </AuthProvider>
   </QueryClientProvider>
 );

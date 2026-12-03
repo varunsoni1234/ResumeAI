@@ -1,10 +1,9 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
-import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(() => ({
   server: {
     host: true,
     port: 8080,
@@ -22,7 +21,7 @@ export default defineConfig(({ mode }) => ({
       "lucide-react",
     ],
   },
-  plugins: [react(), mode === "development" && componentTagger()].filter(Boolean),
+  plugins: [react()],
   resolve: {
     alias: {
       "@": path.resolve(__dirname, "./src"),
@@ -34,8 +33,6 @@ export default defineConfig(({ mode }) => ({
         manualChunks: {
           // React core
           "vendor-react": ["react", "react-dom", "react-router-dom"],
-          // Supabase
-          "vendor-supabase": ["@supabase/supabase-js"],
           // UI component library
           "vendor-radix": [
             "@radix-ui/react-dialog",

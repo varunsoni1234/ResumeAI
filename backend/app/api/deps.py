@@ -4,8 +4,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.admin_security import decode_admin_access_token, resolve_admin_from_claims
 from app.core.database import get_db
 from app.core.firebase import verify_firebase_id_token
+from app.models.admin import AdminAccount
 from app.models.user import User
 
 
@@ -90,3 +92,21 @@ def require_roles(*allowed_roles: str) -> Callable[[User], User]:
         return current_user
 
     return _role_guard
+
+
+def require_admin(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> AdminAccount:
+    """
+    Backend guard enforcing dedicated Admin JWT verification and database role check.
+    Normal Firebase user tokens are explicitly rejected on all protected admin routes.
+    """
+    if not credentials or credentials.scheme.lower() != "bearer" or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing or invalid Admin Bearer token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    claims = decode_admin_access_token(credentials.credentials)
+    return resolve_admin_from_claims(claims, db)
