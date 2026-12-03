@@ -79,20 +79,45 @@ class AtsRecommendation(BaseModel):
 class AtsEvaluateResponse(BaseModel):
     evaluation_id: uuid.UUID | None = None
     overall_score: int = Field(..., ge=0, le=100)
+    general_quality_score: int = Field(default=0, ge=0, le=100)
+    parsing_compatibility_score: int = Field(default=0, ge=0, le=100)
+    job_match_score: int | None = Field(default=None, ge=0, le=100)
     readiness_band: Literal["Excellent", "Strong", "Moderate", "Needs Work"]
     mode: Literal["jd_matched", "role_baseline"]
     target_role_used: str
     tfidf_cosine_similarity: float
+    semantic_embedding_similarity: float = 0.0
     categories: list[AtsCategoryScore]
     matched_keywords: list[str] = Field(default_factory=list)
     missing_keywords: list[str] = Field(default_factory=list)
+    required_skills_matched: list[str] = Field(default_factory=list)
+    required_skills_missing: list[str] = Field(default_factory=list)
+    preferred_skills_matched: list[str] = Field(default_factory=list)
+    preferred_skills_missing: list[str] = Field(default_factory=list)
     stuffed_keywords: list[str] = Field(default_factory=list)
+    formatting_issues: list[str] = Field(default_factory=list)
+    extracted_entities: dict[str, list[str]] = Field(default_factory=dict)
+    jd_analysis: dict[str, Any] = Field(default_factory=dict)
+    ml_assessment: dict[str, Any] = Field(default_factory=dict)
     warnings: list[str] = Field(default_factory=list)
     recommendations: list[AtsRecommendation] = Field(default_factory=list)
     stats: dict[str, Any] = Field(default_factory=dict)
     weights_used: dict[str, int] = Field(default_factory=dict)
     methodology_note: str
     created_at: datetime | None = None
+
+
+class AtsParseResumeResponse(BaseModel):
+    filename: str
+    file_type: Literal["pdf", "docx"]
+    page_count: int
+    word_count: int
+    parsing_compatibility_score: int = Field(..., ge=0, le=100)
+    detected_sections: list[str] = Field(default_factory=list)
+    formatting_issues: list[str] = Field(default_factory=list)
+    parsed_resume: dict[str, Any] = Field(default_factory=dict)
+    raw_text_preview: str = ""
+    ats_evaluation: AtsEvaluateResponse | None = None
 
 
 class AtsHistoryItem(BaseModel):
