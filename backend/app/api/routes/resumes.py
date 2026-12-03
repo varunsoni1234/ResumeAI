@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_authenticated_user, get_current_user
 from app.core.database import get_db
+from app.core.rate_limit import rate_limit_dependency
 from app.models.resume import Resume
 from app.models.user import User
 from app.schemas.generation import ResumeGenerateRequest, ResumeGenerateResponse
@@ -64,7 +65,11 @@ def create_resume(
     return resume
 
 
-@router.post("/generate", response_model=ResumeGenerateResponse)
+@router.post(
+    "/generate",
+    response_model=ResumeGenerateResponse,
+    dependencies=[Depends(rate_limit_dependency("resume-generate", max_requests=20, window_seconds=60))],
+)
 def generate_resume_endpoint(
     payload: ResumeGenerateRequest,
     _current_user: User = Depends(get_current_user),
