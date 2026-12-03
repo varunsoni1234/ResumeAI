@@ -16,6 +16,7 @@ class ResumeGenerateRequest(BaseModel):
     portfolio: str | None = Field(default=None, max_length=500)
     website: str | None = Field(default=None, max_length=500)
     pasted_text: str | None = Field(default=None, max_length=15000)
+    resume_type: Literal["job_specific", "fresher", "experienced", "internship", "general"] = "job_specific"
     tone: Literal["technical", "executive", "fresher", "academic"] = "technical"
     include_portfolio_extraction: bool = True
     run_ats_check: bool = True
@@ -23,10 +24,13 @@ class ResumeGenerateRequest(BaseModel):
 
 class ResumeGenerateResponse(BaseModel):
     generated_resume: dict[str, Any]
+    headline: str = ""
     recommended_theme: str
     tailoring_highlights: list[str] = Field(default_factory=list)
     extraction_sources: list[ExtractedSourceStatus] = Field(default_factory=list)
     ats_evaluation: AtsEvaluateResponse | None = None
+    field_provenance: dict[str, str] = Field(default_factory=dict)
+    missing_info_prompts: list[str] = Field(default_factory=list)
     source: Literal["gemini", "fallback"]
     model_used: str | None = None
     warnings: list[str] = Field(default_factory=list)
