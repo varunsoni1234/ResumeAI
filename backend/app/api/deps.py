@@ -42,7 +42,7 @@ def get_authenticated_user(
         )
 
     if not email:
-        email = f"{firebase_uid}@firebase.local"
+        email = f"{firebase_uid}@firebase.example.com"
 
     user = db.scalar(select(User).where(User.firebase_uid == firebase_uid))
 
