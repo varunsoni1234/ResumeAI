@@ -66,8 +66,8 @@ const Contact = () => {
         <div className="grid sm:grid-cols-3 gap-4 mb-12 max-w-3xl mx-auto">
           {[
             { icon: Mail, title: "Email", info: "hello@resumeai.com" },
-            { icon: Phone, title: "Phone", info: "+1 (555) 123-4567" },
-            { icon: MapPin, title: "Location", info: "San Francisco, CA" },
+            { icon: Phone, title: "Phone", info: "+91 9499870367" },
+            { icon: MapPin, title: "Location", info: "Ahmedabad, India" },
           ].map((item, i) => (
             <div key={i} className="flex items-center gap-3 p-5 glass-card rounded-xl hover-lift group">
               <div className="h-10 w-10 rounded-lg hero-gradient flex items-center justify-center shrink-0 group-hover:scale-110 transition-transform">
