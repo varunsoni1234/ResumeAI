@@ -15,6 +15,7 @@ from app.core.admin_security import (
     verify_password,
 )
 from app.core.database import get_db
+from app.core.rate_limit import rate_limit_dependency
 from app.models.admin import AdminAccount
 from app.models.ats_evaluation import AtsEvaluation
 from app.models.contact import ContactSubmission
@@ -66,7 +67,11 @@ def _user_counts_maps(db: Session, user_ids: list[uuid.UUID]) -> tuple[dict[uuid
 # Admin Authentication (strictly separate from Firebase User Auth)
 # ---------------------------------------------------------------------------
 
-@router.post("/auth/login", response_model=AdminLoginResponse)
+@router.post(
+    "/auth/login",
+    response_model=AdminLoginResponse,
+    dependencies=[Depends(rate_limit_dependency("admin-login", max_requests=15, window_seconds=60))],
+)
 def admin_login(
     payload: AdminLoginRequest,
     db: Session = Depends(get_db),
