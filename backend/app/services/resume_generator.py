@@ -102,13 +102,10 @@ def _merge_candidate_sources(req: ResumeGenerateRequest) -> tuple[dict[str, Any]
         for s in re.split(r"[,;\n]+", str(base.get("skills") or ""))
         if s.strip()
     ]
-    merged_skills = list(existing_skills)
-    seen_skills = {s.lower() for s in existing_skills}
-    if extracted_payload:
-        for s in extracted_payload.skills:
-            if s.strip() and s.strip().lower() not in seen_skills:
-                seen_skills.add(s.strip().lower())
-                merged_skills.append(s.strip())
+    merged_skills = portfolio_extractor._merge_skills(
+        existing_skills,
+        extracted_payload.skills if extracted_payload else [],
+    )
 
     existing_exp = [e for e in (base.get("experience") or []) if isinstance(e, dict) and any(str(e.get(k) or "").strip() for k in ("role", "company", "desc"))]
     if extracted_payload and extracted_payload.experience:
@@ -128,8 +125,13 @@ def _merge_candidate_sources(req: ResumeGenerateRequest) -> tuple[dict[str, Any]
                 existing_proj.append(item.model_dump())
 
     existing_edu = [e for e in (base.get("education") or []) if isinstance(e, dict) and any(str(e.get(k) or "").strip() for k in ("school", "degree"))]
-    if extracted_payload and extracted_payload.education and not existing_edu:
-        existing_edu = [item.model_dump() for item in extracted_payload.education]
+    if extracted_payload and extracted_payload.education:
+        seen_edu = {(str(e.get("school") or "").strip().lower(), str(e.get("degree") or "").strip().lower()) for e in existing_edu}
+        for item in extracted_payload.education:
+            key = (item.school.strip().lower(), item.degree.strip().lower())
+            if (item.school.strip() or item.degree.strip()) and key not in seen_edu:
+                seen_edu.add(key)
+                existing_edu.append(item.model_dump())
 
     merged: dict[str, Any] = {
         "name": str(base.get("name") or "").strip() or (extracted_payload.name if extracted_payload else "") or "",
@@ -284,7 +286,18 @@ def generate_tailored_resume(
         source_used = "gemini"
         model_used = model_name
         final_resume["summary"] = parsed.summary.strip() or final_resume["summary"]
-        final_resume["skills"] = parsed.skills.strip() or final_resume["skills"]
+        gemini_skills = [
+            s.strip()
+            for s in re.split(r"[,;\n]+", parsed.skills or "")
+            if s.strip()
+        ]
+        user_skills = [
+            s.strip()
+            for s in re.split(r"[,;\n]+", str(merged.get("skills") or ""))
+            if s.strip()
+        ]
+        preserved_skills = portfolio_extractor._merge_skills(gemini_skills, user_skills)
+        final_resume["skills"] = ", ".join(preserved_skills) or final_resume["skills"]
         if merged["experience"] and parsed.experience:
             final_resume["experience"] = [item.model_dump() for item in parsed.experience]
         if merged["projects"] and parsed.projects:

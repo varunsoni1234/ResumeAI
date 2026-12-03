@@ -672,8 +672,34 @@ const ResumeBuilder = () => {
 
         const existingProjNames = new Set(prev.projects.map((p) => p.name.trim().toLowerCase()));
         const mergedProjects = [
-          ...prev.projects,
+          ...prev.projects.filter((p) => p.name.trim() || p.desc.trim()),
           ...(ext.projects || []).filter((p) => p.name.trim() && !existingProjNames.has(p.name.trim().toLowerCase())),
+        ];
+
+        const nonEmptyExp = prev.experience.filter((e) => e.company.trim() || e.role.trim() || e.desc.trim());
+        const existingExpKeys = new Set(
+          nonEmptyExp.map((e) => `${e.company.trim().toLowerCase()}::${e.role.trim().toLowerCase()}`)
+        );
+        const mergedExperience = [
+          ...nonEmptyExp,
+          ...(ext.experience || []).filter(
+            (e) =>
+              (e.role.trim() || e.desc.trim()) &&
+              !existingExpKeys.has(`${e.company.trim().toLowerCase()}::${e.role.trim().toLowerCase()}`)
+          ),
+        ];
+
+        const nonEmptyEdu = prev.education.filter((e) => e.school.trim() || e.degree.trim());
+        const existingEduKeys = new Set(
+          nonEmptyEdu.map((e) => `${e.school.trim().toLowerCase()}::${e.degree.trim().toLowerCase()}`)
+        );
+        const mergedEducation = [
+          ...nonEmptyEdu,
+          ...(ext.education || []).filter(
+            (e) =>
+              (e.school.trim() || e.degree.trim()) &&
+              !existingEduKeys.has(`${e.school.trim().toLowerCase()}::${e.degree.trim().toLowerCase()}`)
+          ),
         ];
 
         return {
@@ -687,17 +713,9 @@ const ResumeBuilder = () => {
           github: links.github || ext.discovered_links?.github || prev.github,
           portfolio: links.portfolio || prev.portfolio,
           website: links.website || ext.discovered_links?.website || prev.website,
-          experience:
-            ext.experience && ext.experience.length > 0 && prev.experience.length === 0
-              ? ext.experience
-              : ext.experience && ext.experience.length > 0
-              ? [...prev.experience, ...ext.experience]
-              : prev.experience,
-          education:
-            ext.education && ext.education.length > 0 && prev.education.length === 0
-              ? ext.education
-              : prev.education,
-          projects: mergedProjects,
+          experience: mergedExperience.length > 0 ? mergedExperience : prev.experience,
+          education: mergedEducation.length > 0 ? mergedEducation : prev.education,
+          projects: mergedProjects.length > 0 ? mergedProjects : prev.projects,
         };
       });
       setSaveStatus("Unsaved Changes");

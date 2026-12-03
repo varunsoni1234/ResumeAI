@@ -200,3 +200,41 @@ def test_portfolio_route_api_contract(client: TestClient) -> None:
     assert body["extracted"]["email"] == "analyst@example.com"
     assert "Python" in body["extracted"]["skills"]
     assert "Tableau" in body["extracted"]["skills"]
+
+
+def test_nat64_ipv6_ssrf_and_generic_title_and_skill_alias_dedup() -> None:
+    from app.services.portfolio_extractor import _merge_skills
+
+    # NAT64 embedding public IPv4 is allowed; NAT64 embedding 127.0.0.1 must be blocked
+    nat64_public = [(socket.AF_INET6, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("64:ff9b::4ba:9dc0", 443, 0, 0))]
+    with patch("app.services.portfolio_extractor.socket.getaddrinfo", return_value=nat64_public):
+        assert validate_public_http_url("https://github.com/octocat") == "https://github.com/octocat"
+
+    nat64_loopback = [(socket.AF_INET6, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", ("64:ff9b::7f00:1", 443, 0, 0))]
+    with patch("app.services.portfolio_extractor.socket.getaddrinfo", return_value=nat64_loopback):
+        try:
+            validate_public_http_url("https://example.com")
+            raise AssertionError("Expected NAT64 loopback IP to be rejected")
+        except ValueError:
+            pass
+
+    # Generic site titles must not become candidate name; canonical skill aliases deduplicate
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/html"},
+            text="<html><head><title>Example Domain</title></head><body><p>Public domain placeholder text.</p></body></html>",
+        )
+
+    mock_http = httpx.Client(transport=httpx.MockTransport(handler))
+    no_ai_settings = Settings(GEMINI_API_KEY="")
+    with patch("app.services.portfolio_extractor.socket.getaddrinfo", side_effect=_fake_public_dns):
+        res = extract_portfolio(
+            PortfolioExtractRequest(website="https://example.com", use_ai_refinement=False),
+            http_client=mock_http,
+            settings=no_ai_settings,
+        )
+    assert res.extracted.name is None
+
+    deduped = _merge_skills(["Apache Spark", "PostgreSQL"], ["Spark", "postgres", "FastAPI"])
+    assert deduped == ["Apache Spark", "PostgreSQL", "FastAPI"]

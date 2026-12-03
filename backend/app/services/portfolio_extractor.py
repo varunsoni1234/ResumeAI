@@ -64,27 +64,35 @@ def validate_public_http_url(raw_url: str) -> str:
     if host in _BLOCKED_HOSTNAMES or host.endswith((".local", ".internal", ".localhost")):
         raise _UnsafeUrlError(f"Blocked internal/reserved hostname: {host}")
 
+    _NAT64_NET = ipaddress.IPv6Network("64:ff9b::/96")
+
     def _check_ip(ip_str: str) -> None:
         addr = ipaddress.ip_address(ip_str)
+        if isinstance(addr, ipaddress.IPv6Address) and addr in _NAT64_NET:
+            # Extract embedded IPv4 address from RFC 6052 NAT64 prefix and validate it directly
+            embedded_v4 = ipaddress.IPv4Address(int(addr) & 0xFFFFFFFF)
+            addr = embedded_v4
         if (
             addr.is_private
             or addr.is_loopback
             or addr.is_link_local
             or addr.is_multicast
-            or addr.is_reserved
             or addr.is_unspecified
+            or (addr.is_reserved and not addr.is_global)
         ):
             raise _UnsafeUrlError("Private or internal IP addresses are not permitted.")
 
     # Direct IP literal check
     try:
         _check_ip(host)
-    except ValueError:
-        pass
+    except ValueError as exc:
+        if isinstance(exc, _UnsafeUrlError):
+            raise
 
     # DNS resolution check (ensures host does not resolve to internal address)
+    port = 443 if parsed.scheme == "https" else 80
     try:
-        infos = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+        infos = socket.getaddrinfo(host, port)
     except socket.gaierror as exc:
         raise _UnsafeUrlError(f"Could not resolve hostname: {host}") from exc
 
@@ -103,13 +111,18 @@ def _normalize_url_after_redirect(final_url: str) -> None:
 
 
 def _merge_skills(existing: list[str], additions: list[str]) -> list[str]:
-    merged = list(existing)
-    seen = {s.lower() for s in existing}
-    for skill in additions:
+    merged: list[str] = []
+    seen: set[str] = set()
+    for skill in list(existing) + list(additions):
         clean = skill.strip()
-        if clean and clean.lower() not in seen:
-            seen.add(clean.lower())
-            merged.append(clean)
+        if not clean:
+            continue
+        canonical_hits = ats_engine._extract_canonical_skills(clean)
+        display = canonical_hits[0] if len(canonical_hits) == 1 and len(clean.split()) <= 3 else clean
+        key = display.lower()
+        if key not in seen:
+            seen.add(key)
+            merged.append(display)
     return merged
 
 
@@ -673,10 +686,15 @@ def _extract_website(
         refined["email"] = mailto_email
     refined["discovered_links"] = discovered_links
 
+    generic_site_words = {
+        "home", "welcome", "portfolio", "example", "domain", "website", "site",
+        "app", "page", "untitled", "blog", "docs", "documentation", "login", "index",
+    }
     name_guess = None
     if title_text:
         head = re.split(r"\s*[|\-–—:]\s*", title_text)[0].strip()
-        if 2 <= len(head.split()) <= 4 and not any(w in head.lower() for w in ("home", "welcome", "portfolio")):
+        head_words = [w.lower().strip(".,!?") for w in head.split()]
+        if 2 <= len(head_words) <= 4 and not any(w in generic_site_words for w in head_words):
             name_guess = head
     refined["name"] = name_guess
 
@@ -766,6 +784,13 @@ def extract_portfolio(
             if status_obj.status == "inaccessible":
                 warnings.append(status_obj.message)
 
+        if req.linkedin and req.linkedin.strip():
+            status_obj, payload = _extract_linkedin_permitted(req.linkedin, client)
+            sources.append(status_obj)
+            _absorb(payload)
+            if status_obj.status in {"permitted_only", "inaccessible"}:
+                warnings.append(status_obj.message)
+
         seen_site_urls: set[str] = set()
         for platform, raw_link in (("portfolio", req.portfolio), ("website", req.website)):
             if raw_link and raw_link.strip():
@@ -787,13 +812,6 @@ def extract_portfolio(
             status_obj, payload = _extract_github(discovered_links["github"], client)
             sources.append(status_obj)
             _absorb(payload)
-
-        if req.linkedin and req.linkedin.strip():
-            status_obj, payload = _extract_linkedin_permitted(req.linkedin, client)
-            sources.append(status_obj)
-            _absorb(payload)
-            if status_obj.status in {"permitted_only", "inaccessible"}:
-                warnings.append(status_obj.message)
 
         if req.pasted_text and req.pasted_text.strip():
             refined, used_ai = _refine_text_with_gemini_or_heuristics(
