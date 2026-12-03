@@ -207,3 +207,119 @@ def test_generation_anti_hallucination_and_deterministic_fallback(client: TestCl
 
     assert guarded.status_code == 200
     assert guarded.json()["generated_resume"]["experience"] == []
+
+
+def test_full_acceptance_github_to_generation_to_ats_to_pdf_and_docx_without_sample_leakage(
+    client: TestClient,
+) -> None:
+    """
+    End-to-end acceptance workflow verifying that leftover John Doe sample data is scrubbed,
+    real GitHub extraction drives synthesis, Python calculates separated ATS scores, and PDF/DOCX export succeeds.
+    """
+    fake_github_profile = PortfolioExtractResponse(
+        sources=[
+            ExtractedSourceStatus(
+                url="https://github.com/realcandidate",
+                platform="github",
+                status="extracted",
+                message="Extracted 2 repos and 5 skills from @realcandidate.",
+                items_found=7,
+            )
+        ],
+        extracted=ExtractedResumeDraft(
+            name="Varun Soni",
+            username="realcandidate",
+            email="varun@realcandidate.dev",
+            location="Ahmedabad, India",
+            summary="Full-stack Python & React builder focused on scalable APIs.",
+            skills=["Python", "FastAPI", "React", "TypeScript", "Docker"],
+            projects=[
+                ExtractedProjectItem(
+                    name="ResumeAI Platform",
+                    tech="Python, FastAPI, React, scikit-learn",
+                    desc="• Built ATS analyzer and resume generation workflows.",
+                )
+            ],
+        ),
+        warnings=[],
+        errors=[],
+    )
+
+    mock_gemini = MagicMock()
+    mock_gemini.models.generate_content.return_value = SimpleNamespace(
+        parsed=None,
+        text="""{
+            "headline": "Full-Stack Python & FastAPI Developer",
+            "summary": "Backend and full-stack builder proficient in Python, FastAPI, React, TypeScript, and Docker.",
+            "skills": "Python, FastAPI, React, TypeScript, Docker, KubernetesHallucinated",
+            "experience": [],
+            "projects": [
+                {
+                    "name": "ResumeAI Platform",
+                    "tech": "Python, FastAPI, React, scikit-learn",
+                    "desc": "• Engineered ATS compatibility engine and FastAPI microservices using Python and React."
+                }
+            ],
+            "education": [{"school": "Hallucinated University", "degree": "PhD", "year": "2025"}],
+            "achievements": [],
+            "tailoring_highlights": ["Aligned summary and ResumeAI project with FastAPI and Python."]
+        }""",
+    )
+    active_settings = Settings(GEMINI_API_KEY="AQ.mock", GEMINI_MODEL="gemini-3.5-flash-lite")
+
+    with (
+        patch("app.api.deps.verify_firebase_id_token", return_value=_TEST_CLAIMS),
+        patch("app.services.resume_generator.get_settings", return_value=active_settings),
+        patch("app.services.gemini_service.get_settings", return_value=active_settings),
+        patch("app.services.gemini_service.genai.Client", return_value=mock_gemini),
+        patch("app.services.portfolio_extractor.extract_portfolio", return_value=fake_github_profile),
+    ):
+        gen_res = client.post(
+            "/api/v1/resumes/generate",
+            headers=_auth_header(),
+            json={
+                "target_role": "Backend Software Intern",
+                "resume_type": "internship",
+                "tone": "fresher",
+                "github": "https://github.com/realcandidate",
+                # Simulate leftover John Doe placeholder fields from an unedited client form
+                "resume_data": {
+                    "name": "John Doe",
+                    "email": "john.doe@example.com",
+                    "phone": "+1 (555) 234-5678",
+                    "experience": [{"company": "Google Cloud", "role": "Senior Software Engineer", "period": "2022", "desc": "Sample"}],
+                },
+                "include_portfolio_extraction": True,
+                "run_ats_check": True,
+            },
+        )
+        assert gen_res.status_code == 200
+        body = gen_res.json()
+        gen_resume = body["generated_resume"]
+        assert gen_resume["name"] == "Varun Soni"
+        assert "John Doe" not in str(gen_resume)
+        assert "Google Cloud" not in str(gen_resume)
+        # Hallucinated ungrounded skill and hallucinated education must NOT leak through!
+        assert "KubernetesHallucinated" not in gen_resume["skills"]
+        assert gen_resume["education"] == []
+        assert body["recommended_theme"] == "fresher"
+        assert body["headline"] == "Full-Stack Python & FastAPI Developer"
+        assert body["ats_evaluation"]["job_match_score"] is None
+        assert len(body["missing_info_prompts"]) >= 1
+
+        # Verify PDF and DOCX export work directly using the generated resume payload
+        pdf_res = client.post(
+            "/api/v1/export/pdf",
+            headers=_auth_header(),
+            json={"title": "Varun Soni Intern", "theme": body["recommended_theme"], "data": gen_resume},
+        )
+        assert pdf_res.status_code == 200
+        assert pdf_res.content.startswith(b"%PDF")
+
+        docx_res = client.post(
+            "/api/v1/export/docx",
+            headers=_auth_header(),
+            json={"title": "Varun Soni Intern", "theme": body["recommended_theme"], "data": gen_resume},
+        )
+        assert docx_res.status_code == 200
+        assert docx_res.content.startswith(b"PK")
