@@ -7,6 +7,7 @@ type ThemeComponentProps = {
   textColor?: string;
   borderColor?: string;
   scale: number;
+  fontFamily?: string;
 };
 
 const SANS_STACK = "'Segoe UI', 'Helvetica Neue', Arial, sans-serif";
@@ -41,7 +42,10 @@ export const getOrderedSectionKeys = (data: ResumeData, availableKeys: string[])
 const getSkills = (skills: string) =>
   skills.split(",").map((s) => s.trim()).filter(Boolean);
 
-const sz = (px: number, scale: number) => `${(px * scale).toFixed(2)}px`;
+const sz = (px: number, scale: number) => {
+  const readable = px < 12 ? Math.max(9.5, px * 1.08) : px;
+  return `${(readable * scale).toFixed(2)}px`;
+};
 
 const appendExtraSections = (
   data: ResumeData,
@@ -174,7 +178,7 @@ const HeaderLinks = ({
 };
 
 /* ─── 1. CLASSIC (Executive Classic) ─── */
-const ClassicResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+const ClassicResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale, fontFamily }) => {
   const tc = textColor || "#111827";
   const bc = borderColor || accent;
 
@@ -290,7 +294,7 @@ const ClassicResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borde
   return (
     <div
       style={{
-        fontFamily: SERIF_STACK,
+        fontFamily: fontFamily || SERIF_STACK,
         background: "#ffffff",
         color: tc,
         padding: "30px 34px",
@@ -324,7 +328,7 @@ const ClassicResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borde
 };
 
 /* ─── 2. MODERN CORPORATE ─── */
-const ModernResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+const ModernResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale, fontFamily }) => {
   const tc = textColor || "#0f172a";
   const bc = borderColor || accent;
 
@@ -460,7 +464,7 @@ const ModernResume: FC<ThemeComponentProps> = ({ data, accent, textColor, border
         background: "#ffffff",
         fontSize: sz(10.2, scale),
         lineHeight: 1.5,
-        fontFamily: SANS_STACK,
+        fontFamily: fontFamily || SANS_STACK,
         minHeight: `${A4_MIN_HEIGHT_PX}px`,
         display: "flex",
         flexDirection: "column",
@@ -495,7 +499,7 @@ const ModernResume: FC<ThemeComponentProps> = ({ data, accent, textColor, border
 };
 
 /* ─── 3. FRESHER / ENTRY-LEVEL ─── */
-const FresherResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+const FresherResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale, fontFamily }) => {
   const tc = textColor || "#0f172a";
   const bc = borderColor || accent;
 
@@ -629,7 +633,7 @@ const FresherResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borde
         background: "#ffffff",
         fontSize: sz(10.2, scale),
         lineHeight: 1.5,
-        fontFamily: SANS_STACK,
+        fontFamily: fontFamily || SANS_STACK,
         minHeight: `${A4_MIN_HEIGHT_PX}px`,
         display: "flex",
         flexDirection: "column",
@@ -659,7 +663,7 @@ const FresherResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borde
 };
 
 /* ─── 4. MANAGEMENT & EXECUTIVE ─── */
-const ExperiencedResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+const ExperiencedResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale, fontFamily }) => {
   const tc = textColor || "#0f172a";
   const bc = borderColor || accent;
 
@@ -787,7 +791,7 @@ const ExperiencedResume: FC<ThemeComponentProps> = ({ data, accent, textColor, b
         padding: "28px 32px",
         fontSize: sz(10.2, scale),
         lineHeight: 1.5,
-        fontFamily: SANS_STACK,
+        fontFamily: fontFamily || SANS_STACK,
         minHeight: `${A4_MIN_HEIGHT_PX}px`,
         boxSizing: "border-box",
         display: "flex",
@@ -814,7 +818,7 @@ const ExperiencedResume: FC<ThemeComponentProps> = ({ data, accent, textColor, b
 };
 
 /* ─── 5. SOFTWARE ENGINEER / IT ─── */
-const SoftwareEngineerResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+const SoftwareEngineerResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale, fontFamily }) => {
   const tc = textColor || "#0f172a";
   const bc = borderColor || accent;
 
@@ -966,7 +970,7 @@ const SoftwareEngineerResume: FC<ThemeComponentProps> = ({ data, accent, textCol
         background: "#ffffff",
         fontSize: sz(10, scale),
         lineHeight: 1.5,
-        fontFamily: SANS_STACK,
+        fontFamily: fontFamily || SANS_STACK,
         minHeight: `${A4_MIN_HEIGHT_PX}px`,
         display: "flex",
         flexDirection: "column",
@@ -1001,7 +1005,7 @@ const SoftwareEngineerResume: FC<ThemeComponentProps> = ({ data, accent, textCol
 };
 
 /* ─── 6. DATA SCIENCE / AI / ML ─── */
-const DataScientistResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+const DataScientistResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale, fontFamily }) => {
   const tc = textColor || "#0f172a";
   const bc = borderColor || accent;
 
@@ -1144,7 +1148,7 @@ const DataScientistResume: FC<ThemeComponentProps> = ({ data, accent, textColor,
         background: "#ffffff",
         fontSize: sz(10.1, scale),
         lineHeight: 1.5,
-        fontFamily: SANS_STACK,
+        fontFamily: fontFamily || SANS_STACK,
         minHeight: `${A4_MIN_HEIGHT_PX}px`,
         display: "flex",
         flexDirection: "column",
@@ -1177,7 +1181,7 @@ const DataScientistResume: FC<ThemeComponentProps> = ({ data, accent, textColor,
 };
 
 /* ─── 7. MARKETING & GROWTH ─── */
-const MarketingSalesResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+const MarketingSalesResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale, fontFamily }) => {
   const tc = textColor || "#18181b";
   const bc = borderColor || accent;
 
@@ -1292,7 +1296,7 @@ const MarketingSalesResume: FC<ThemeComponentProps> = ({ data, accent, textColor
         background: "#ffffff",
         fontSize: sz(10.1, scale),
         lineHeight: 1.5,
-        fontFamily: SANS_STACK,
+        fontFamily: fontFamily || SANS_STACK,
         minHeight: `${A4_MIN_HEIGHT_PX}px`,
         display: "flex",
         flexDirection: "column",
@@ -1328,7 +1332,7 @@ const MarketingSalesResume: FC<ThemeComponentProps> = ({ data, accent, textColor
 };
 
 /* ─── 8. WALL STREET TRADITIONAL ─── */
-const FinanceAccountingResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+const FinanceAccountingResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale, fontFamily }) => {
   const tc = textColor || "#0f172a";
   const bc = borderColor || "#334155";
 
@@ -1433,7 +1437,7 @@ const FinanceAccountingResume: FC<ThemeComponentProps> = ({ data, accent, textCo
         padding: "28px 32px",
         fontSize: sz(10, scale),
         lineHeight: 1.48,
-        fontFamily: SERIF_STACK,
+        fontFamily: fontFamily || SERIF_STACK,
         minHeight: `${A4_MIN_HEIGHT_PX}px`,
         boxSizing: "border-box",
         display: "flex",
@@ -1462,7 +1466,7 @@ const FinanceAccountingResume: FC<ThemeComponentProps> = ({ data, accent, textCo
 };
 
 /* ─── 9. EDITORIAL PRODUCT & DESIGN ─── */
-const CreativeDesignResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+const CreativeDesignResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale, fontFamily }) => {
   const tc = textColor || "#18181b";
   const bc = borderColor || accent;
 
@@ -1586,7 +1590,7 @@ const CreativeDesignResume: FC<ThemeComponentProps> = ({ data, accent, textColor
         background: "#fafafa",
         fontSize: sz(10, scale),
         lineHeight: 1.5,
-        fontFamily: SANS_STACK,
+        fontFamily: fontFamily || SANS_STACK,
         minHeight: `${A4_MIN_HEIGHT_PX}px`,
         display: "flex",
         flexDirection: "column",
@@ -1620,7 +1624,7 @@ const CreativeDesignResume: FC<ThemeComponentProps> = ({ data, accent, textColor
 };
 
 /* ─── 10. ACADEMIC & RESEARCH CV ─── */
-const AcademicResearchResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale }) => {
+const AcademicResearchResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borderColor, scale, fontFamily }) => {
   const tc = textColor || "#111827";
   const bc = borderColor || accent;
 
@@ -1727,7 +1731,7 @@ const AcademicResearchResume: FC<ThemeComponentProps> = ({ data, accent, textCol
         padding: "28px 32px",
         fontSize: sz(10, scale),
         lineHeight: 1.5,
-        fontFamily: SERIF_STACK,
+        fontFamily: fontFamily || SERIF_STACK,
         minHeight: `${A4_MIN_HEIGHT_PX}px`,
         boxSizing: "border-box",
         display: "flex",
@@ -1799,7 +1803,8 @@ export const ResumeThemePreview = ({
     color: textColor || "#0f172a",
     wordSpacing: "normal",
     letterSpacing: "normal",
-    WebkitFontSmoothing: "auto",
+    fontVariantLigatures: "none",
+    fontKerning: "normal",
   };
   if (fontFamily) wrapperStyle.fontFamily = fontFamily;
 
@@ -1816,6 +1821,7 @@ export const ResumeThemePreview = ({
         textColor={textColor}
         borderColor={borderColor}
         scale={scale}
+        fontFamily={fontFamily}
       />
     </div>
   );
