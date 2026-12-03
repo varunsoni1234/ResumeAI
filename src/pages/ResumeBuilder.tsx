@@ -983,7 +983,7 @@ const ResumeBuilder = () => {
           summary: base.summary.trim().length > 40 ? base.summary : ext.summary || base.summary,
           skills: mergedSkills.join(", "),
           linkedin: links.linkedin || ext.discovered_links?.linkedin || base.linkedin,
-          github: links.github || ext.discovered_links?.github || base.github,
+          github: ext.discovered_links?.github || links.github || base.github,
           portfolio: links.portfolio || ext.discovered_links?.portfolio || base.portfolio,
           website: links.website || ext.discovered_links?.website || base.website,
           experience: mergedExperience.length > 0 ? mergedExperience : base.experience,
