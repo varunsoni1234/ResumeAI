@@ -64,9 +64,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { useAuth } from "@/context/AuthContext";
-import { api, type ExtractedSourceStatus, type RewriteResumeResponse } from "@/lib/api";
+import { api, type CandidateProfileRecord, type ExtractedSourceStatus, type RewriteResumeResponse } from "@/lib/api";
 import {
-  defaultResumeData,
+  createCleanUserResumeData,
+  isSampleResumeData,
   demoProfiles,
   themeMeta,
   primaryTemplates,
@@ -205,13 +206,29 @@ interface SavedState {
 const loadSavedState = (): SavedState => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { data: defaultResumeData };
+    if (!raw) return { data: createCleanUserResumeData() };
     const parsed = JSON.parse(raw);
+    const candidate = parsed.data ? parsed.data : parsed;
+    if (isSampleResumeData(candidate)) {
+      return {
+        ...parsed,
+        title: parsed.title && !parsed.title.toLowerCase().includes("john doe") ? parsed.title : "My ATS Resume",
+        data: createCleanUserResumeData(),
+      };
+    }
     if (!parsed.data) return { data: parsed };
     return parsed;
   } catch {
-    return { data: defaultResumeData };
+    return { data: createCleanUserResumeData() };
   }
+};
+
+const SAMPLE_LINK_MARKERS = ["johndoe", "alex-rivera-ds", "alexrivera", "emilyzhang", "marcus-vance-pm", "marcusvance"];
+const sanitizeUserLink = (url?: string): string => {
+  const val = (url || "").trim();
+  if (!val) return "";
+  const lower = val.toLowerCase();
+  return SAMPLE_LINK_MARKERS.some((marker) => lower.includes(marker)) ? "" : val;
 };
 
 const isValidHttpUrl = (value: string) => {
@@ -226,14 +243,14 @@ const isValidHttpUrl = (value: string) => {
 const ResumeBuilder = () => {
   const [params, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const resumeId = params.get("id");
 
   const saved = useMemo(loadSavedState, []);
   const [title, setTitle] = useState(saved.title || "My ATS Resume");
-  const [data, setData] = useState<ResumeData>(saved.data || defaultResumeData);
+  const [data, setData] = useState<ResumeData>(saved.data || createCleanUserResumeData());
   const [isImporting, setIsImporting] = useState(false);
   const [customAccent, setCustomAccent] = useState(saved.customAccent || "");
   const [customTextColor, setCustomTextColor] = useState(saved.customTextColor || "");
@@ -259,7 +276,9 @@ const ResumeBuilder = () => {
       "projects",
       "education",
       "certifications",
+      "achievements",
       "languages",
+      ...(data.customSections || []).map((c) => `custom:${c.id}`),
     ];
     if (data.sectionOrder && data.sectionOrder.length > 0) {
       const full = [...data.sectionOrder];
@@ -269,7 +288,7 @@ const ResumeBuilder = () => {
       return full;
     }
     return defaultOrder;
-  }, [data.sectionOrder]);
+  }, [data.sectionOrder, data.customSections]);
 
   const hiddenSections = useMemo(() => new Set(data.hiddenSections || []), [data.hiddenSections]);
 
@@ -280,7 +299,17 @@ const ResumeBuilder = () => {
     projects: "Projects",
     education: "Education",
     certifications: "Certifications",
+    achievements: "Achievements & Awards",
     languages: "Languages",
+  };
+
+  const getSectionTitle = (key: string): string => {
+    if (SECTION_TITLES[key]) return SECTION_TITLES[key];
+    if (key.startsWith("custom:")) {
+      const id = key.slice("custom:".length);
+      return (data.customSections || []).find((c) => c.id === id)?.title || "Custom Section";
+    }
+    return key;
   };
 
   const moveSection = (sectionKey: string, direction: "up" | "down") => {
@@ -321,6 +350,10 @@ const ResumeBuilder = () => {
   const [pastedProfileText, setPastedProfileText] = useState("");
   const [showPasteProfile, setShowPasteProfile] = useState(false);
   const [extractionSources, setExtractionSources] = useState<ExtractedSourceStatus[]>([]);
+  const [extractionErrors, setExtractionErrors] = useState<string[]>([]);
+  const [missingInfoPrompts, setMissingInfoPrompts] = useState<string[]>([]);
+  const [githubRepoSummary, setGithubRepoSummary] = useState<string>("");
+  const [syncingProfile, setSyncingProfile] = useState(false);
   const [aiGeneratorOpen, setAiGeneratorOpen] = useState(false);
 
   const {
@@ -374,6 +407,60 @@ const ResumeBuilder = () => {
 
     fetchCloudResume();
   }, [resumeId, user]);
+
+  // Seed user identity and centralized Candidate Profile for fresh /builder sessions without overwriting manual entries
+  useEffect(() => {
+    if (!user || resumeId) return;
+    const defaultName = profile?.full_name || user.displayName || "";
+    const defaultEmail = profile?.email || user.email || "";
+
+    setData((prev) => {
+      if (isSampleResumeData(prev)) return prev;
+      if ((prev.name && prev.email) || (!defaultName && !defaultEmail)) return prev;
+      return {
+        ...prev,
+        name: prev.name || defaultName,
+        email: prev.email || defaultEmail,
+      };
+    });
+
+    api
+      .getCandidateProfile()
+      .then((cp: CandidateProfileRecord) => {
+        setData((prev) => {
+          const isBlank =
+            !prev.summary.trim() &&
+            !prev.skills.trim() &&
+            prev.experience.length === 0 &&
+            prev.projects.length === 0 &&
+            prev.education.length === 0;
+          if (!isBlank || isSampleResumeData(prev)) return prev;
+          return {
+            ...prev,
+            name: prev.name || cp.full_name || defaultName,
+            headline: prev.headline || cp.headline || "",
+            email: prev.email || cp.email || defaultEmail,
+            phone: prev.phone || cp.phone || "",
+            location: prev.location || cp.location || "",
+            summary: prev.summary || cp.summary || "",
+            skills: prev.skills || (cp.skills || []).join(", "),
+            linkedin: prev.linkedin || cp.links?.linkedin || "",
+            github: prev.github || cp.links?.github || "",
+            portfolio: prev.portfolio || cp.links?.portfolio || "",
+            website: prev.website || cp.links?.website || "",
+            experience: prev.experience.length > 0 ? prev.experience : cp.experience || [],
+            education: prev.education.length > 0 ? prev.education : cp.education || [],
+            projects: prev.projects.length > 0 ? prev.projects : cp.projects || [],
+            certifications: (prev.certifications || []).length > 0 ? prev.certifications : cp.certifications || [],
+            achievements: (prev.achievements || []).length > 0 ? prev.achievements : cp.achievements || [],
+            languages: (prev.languages || []).length > 0 ? prev.languages : cp.languages || [],
+          };
+        });
+      })
+      .catch(() => {
+        // Optional cloud hydration failure must never block editor usage
+      });
+  }, [user, profile, resumeId]);
 
   // Save to FastAPI + PostgreSQL or local storage fallback
   const handleSave = useCallback(async () => {
@@ -465,9 +552,57 @@ const ResumeBuilder = () => {
     update("certifications", [...certs, { name: "", issuer: "", year: "" }]);
   };
 
+  const addAchievement = () => {
+    const achievements = data.achievements || [];
+    update("achievements", [...achievements, { title: "", issuer: "", year: "", desc: "" }]);
+  };
+
   const addLanguage = () => {
     const langs = data.languages || [];
     update("languages", [...langs, { language: "", proficiency: "Fluent" }]);
+  };
+
+  const addCustomSection = () => {
+    const id = `sec-${Date.now()}`;
+    const existing = data.customSections || [];
+    setData((prev) => ({
+      ...prev,
+      customSections: [...(prev.customSections || []), { id, title: "Additional Details", content: "" }],
+      sectionOrder: [...(prev.sectionOrder || sectionOrder), `custom:${id}`],
+    }));
+    setSaveStatus("Unsaved Changes");
+  };
+
+  const updateCustomSection = (id: string, key: "title" | "content", value: string) => {
+    setData((prev) => ({
+      ...prev,
+      customSections: (prev.customSections || []).map((cs) =>
+        cs.id === id ? { ...cs, [key]: value } : cs,
+      ),
+    }));
+    setSaveStatus("Unsaved Changes");
+  };
+
+  const removeCustomSection = (id: string) => {
+    const sectionKey = `custom:${id}`;
+    setData((prev) => ({
+      ...prev,
+      customSections: (prev.customSections || []).filter((cs) => cs.id !== id),
+      sectionOrder: (prev.sectionOrder || []).filter((k) => k !== sectionKey),
+      hiddenSections: (prev.hiddenSections || []).filter((k) => k !== sectionKey),
+    }));
+    setSaveStatus("Unsaved Changes");
+  };
+
+  const handleResetToBlank = () => {
+    setData(createCleanUserResumeData(profile?.full_name || user?.displayName, profile?.email || user?.email));
+    setTitle("My ATS Resume");
+    setExtractionSources([]);
+    setExtractionErrors([]);
+    setMissingInfoPrompts([]);
+    setGithubRepoSummary("");
+    setSaveStatus("Unsaved Changes");
+    toast.info("Cleared sample data — studio reset to your clean profile.");
   };
 
   const updateList = <T extends ResumeListField>(
@@ -620,7 +755,7 @@ const ResumeBuilder = () => {
 
   const handleApplyGeneratedResume = (generated: ResumeData, recommendedTheme?: ResumeTheme) => {
     setData((prev) => ({
-      ...prev,
+      ...createCleanUserResumeData(),
       ...generated,
       sectionOrder: prev.sectionOrder,
       hiddenSections: prev.hiddenSections,
@@ -632,17 +767,131 @@ const ResumeBuilder = () => {
     toast.success("Generated resume applied to studio!");
   };
 
+  const handleApplyParsedResume = (parsed: Record<string, unknown>) => {
+    setData((prev) => {
+      const base = isSampleResumeData(prev)
+        ? createCleanUserResumeData(profile?.full_name || user?.displayName, profile?.email || user?.email)
+        : prev;
+      return {
+        ...base,
+        name: typeof parsed.name === "string" && parsed.name.trim() ? parsed.name : base.name,
+        email: typeof parsed.email === "string" && parsed.email.trim() ? parsed.email : base.email,
+        phone: typeof parsed.phone === "string" && parsed.phone.trim() ? parsed.phone : base.phone,
+        location: typeof parsed.location === "string" && parsed.location.trim() ? parsed.location : base.location,
+        summary: typeof parsed.summary === "string" && parsed.summary.trim() ? parsed.summary : base.summary,
+        skills: typeof parsed.skills === "string" && parsed.skills.trim() ? parsed.skills : base.skills,
+        experience: Array.isArray(parsed.experience) && parsed.experience.length > 0 ? parsed.experience : base.experience,
+        education: Array.isArray(parsed.education) && parsed.education.length > 0 ? parsed.education : base.education,
+        projects: Array.isArray(parsed.projects) && parsed.projects.length > 0 ? parsed.projects : base.projects,
+        certifications:
+          Array.isArray(parsed.certifications) && parsed.certifications.length > 0
+            ? parsed.certifications
+            : base.certifications,
+        achievements:
+          Array.isArray(parsed.achievements) && parsed.achievements.length > 0
+            ? parsed.achievements
+            : base.achievements,
+      };
+    });
+    setSaveStatus("Unsaved Changes");
+  };
+
+  const handleLoadFromCandidateProfile = async () => {
+    if (!user) {
+      toast.error("Sign in to load your saved Candidate Profile.");
+      return;
+    }
+    setSyncingProfile(true);
+    try {
+      const cp = await api.getCandidateProfile();
+      setData((prev) => {
+        const base = isSampleResumeData(prev)
+          ? createCleanUserResumeData(profile?.full_name || user.displayName, profile?.email || user.email)
+          : prev;
+        return {
+          ...base,
+          name: base.name || cp.full_name || "",
+          headline: base.headline || cp.headline || "",
+          email: base.email || cp.email || "",
+          phone: base.phone || cp.phone || "",
+          location: base.location || cp.location || "",
+          summary: base.summary || cp.summary || "",
+          skills: base.skills || (cp.skills || []).join(", "),
+          linkedin: base.linkedin || cp.links?.linkedin || "",
+          github: base.github || cp.links?.github || "",
+          portfolio: base.portfolio || cp.links?.portfolio || "",
+          website: base.website || cp.links?.website || "",
+          experience: base.experience.length > 0 ? base.experience : cp.experience || [],
+          education: base.education.length > 0 ? base.education : cp.education || [],
+          projects: base.projects.length > 0 ? base.projects : cp.projects || [],
+          certifications: (base.certifications || []).length > 0 ? base.certifications : cp.certifications || [],
+          achievements: (base.achievements || []).length > 0 ? base.achievements : cp.achievements || [],
+          languages: (base.languages || []).length > 0 ? base.languages : cp.languages || [],
+        };
+      });
+      setSaveStatus("Unsaved Changes");
+      toast.success("Merged your centralized Candidate Profile safely!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not load Candidate Profile.");
+    } finally {
+      setSyncingProfile(false);
+    }
+  };
+
+  const handleSaveToCandidateProfile = async () => {
+    if (!user) {
+      toast.error("Sign in to sync your Candidate Profile.");
+      return;
+    }
+    if (isSampleResumeData(data)) {
+      toast.error("Replace sample John Doe data with your own details before syncing to Candidate Profile.");
+      return;
+    }
+    setSyncingProfile(true);
+    try {
+      await api.updateCandidateProfile({
+        full_name: data.name.trim() || null,
+        headline: (data.headline || data.targetJobTitle || "").trim() || null,
+        email: data.email.trim() || null,
+        phone: data.phone.trim() || null,
+        location: data.location.trim() || null,
+        summary: data.summary.trim() || null,
+        skills: (data.skills || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+        experience: data.experience,
+        education: data.education,
+        projects: data.projects,
+        certifications: data.certifications || [],
+        achievements: data.achievements || [],
+        languages: data.languages || [],
+        links: {
+          linkedin: data.linkedin.trim(),
+          github: data.github.trim(),
+          portfolio: data.portfolio.trim(),
+          website: data.website.trim(),
+        },
+      });
+      toast.success("Saved current profile & links to your Centralized Candidate Profile!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not sync Candidate Profile.");
+    } finally {
+      setSyncingProfile(false);
+    }
+  };
+
   const handleAutoFill = async () => {
     const links = {
-      linkedin: data.linkedin.trim(),
-      github: data.github.trim(),
-      portfolio: data.portfolio.trim(),
-      website: data.website.trim(),
+      linkedin: sanitizeUserLink(data.linkedin),
+      github: sanitizeUserLink(data.github),
+      portfolio: sanitizeUserLink(data.portfolio),
+      website: sanitizeUserLink(data.website),
     };
     const providedLinks = Object.values(links).filter(Boolean);
     const pastedText = pastedProfileText.trim();
     if (providedLinks.length === 0 && !pastedText) {
-      toast.error("Paste at least one URL or profile text snippet first.");
+      toast.error("Paste at least one real GitHub, Portfolio, or profile text snippet first.");
       return;
     }
     const invalidLink = providedLinks.find((link) => !isValidHttpUrl(link));
@@ -652,6 +901,7 @@ const ResumeBuilder = () => {
     }
 
     setIsImporting(true);
+    setExtractionErrors([]);
     try {
       const response = await api.extractPortfolio({
         github: links.github || undefined,
@@ -663,10 +913,23 @@ const ResumeBuilder = () => {
       });
 
       setExtractionSources(response.sources);
+      setExtractionErrors(response.errors || []);
       const ext = response.extracted;
+      setMissingInfoPrompts(ext.missing_fields || []);
+      if (ext.github_stats) {
+        setGithubRepoSummary(
+          `@${ext.github_stats.username}: ${ext.github_stats.public_repos} public repos • ${ext.github_stats.followers} followers • ${ext.github_stats.recent_public_events} recent public events`,
+        );
+      } else {
+        setGithubRepoSummary("");
+      }
 
       setData((prev) => {
-        const currentSkills = (prev.skills || "")
+        const base = isSampleResumeData(prev)
+          ? createCleanUserResumeData(profile?.full_name || user?.displayName, profile?.email || user?.email)
+          : prev;
+
+        const currentSkills = (base.skills || "")
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean);
@@ -679,52 +942,57 @@ const ResumeBuilder = () => {
           }
         }
 
-        const existingProjNames = new Set(prev.projects.map((p) => p.name.trim().toLowerCase()));
+        const existingProjNames = new Set(base.projects.map((p) => p.name.trim().toLowerCase()));
         const mergedProjects = [
-          ...prev.projects.filter((p) => p.name.trim() || p.desc.trim()),
+          ...base.projects.filter((p) => p.name.trim() || p.desc.trim()),
           ...(ext.projects || []).filter((p) => p.name.trim() && !existingProjNames.has(p.name.trim().toLowerCase())),
         ];
 
-        const nonEmptyExp = prev.experience.filter((e) => e.company.trim() || e.role.trim() || e.desc.trim());
+        const nonEmptyExp = base.experience.filter((e) => e.company.trim() || e.role.trim() || e.desc.trim());
         const existingExpKeys = new Set(
-          nonEmptyExp.map((e) => `${e.company.trim().toLowerCase()}::${e.role.trim().toLowerCase()}`)
+          nonEmptyExp.map((e) => `${e.company.trim().toLowerCase()}::${e.role.trim().toLowerCase()}`),
         );
         const mergedExperience = [
           ...nonEmptyExp,
           ...(ext.experience || []).filter(
             (e) =>
               (e.role.trim() || e.desc.trim()) &&
-              !existingExpKeys.has(`${e.company.trim().toLowerCase()}::${e.role.trim().toLowerCase()}`)
+              !existingExpKeys.has(`${e.company.trim().toLowerCase()}::${e.role.trim().toLowerCase()}`),
           ),
         ];
 
-        const nonEmptyEdu = prev.education.filter((e) => e.school.trim() || e.degree.trim());
+        const nonEmptyEdu = base.education.filter((e) => e.school.trim() || e.degree.trim());
         const existingEduKeys = new Set(
-          nonEmptyEdu.map((e) => `${e.school.trim().toLowerCase()}::${e.degree.trim().toLowerCase()}`)
+          nonEmptyEdu.map((e) => `${e.school.trim().toLowerCase()}::${e.degree.trim().toLowerCase()}`),
         );
         const mergedEducation = [
           ...nonEmptyEdu,
           ...(ext.education || []).filter(
             (e) =>
               (e.school.trim() || e.degree.trim()) &&
-              !existingEduKeys.has(`${e.school.trim().toLowerCase()}::${e.degree.trim().toLowerCase()}`)
+              !existingEduKeys.has(`${e.school.trim().toLowerCase()}::${e.degree.trim().toLowerCase()}`),
           ),
         ];
 
         return {
-          ...prev,
-          name: prev.name.trim() ? prev.name : ext.name || prev.name,
-          email: prev.email.trim() ? prev.email : ext.email || prev.email,
-          location: prev.location.trim() ? prev.location : ext.location || prev.location,
-          summary: prev.summary.trim().length > 40 ? prev.summary : ext.summary || prev.summary,
+          ...base,
+          name: base.name.trim() ? base.name : ext.name || base.name,
+          headline: (base.headline || "").trim() ? base.headline : ext.headline || base.headline,
+          email: base.email.trim() ? base.email : ext.email || base.email,
+          location: base.location.trim() ? base.location : ext.location || base.location,
+          summary: base.summary.trim().length > 40 ? base.summary : ext.summary || base.summary,
           skills: mergedSkills.join(", "),
-          linkedin: links.linkedin || ext.discovered_links?.linkedin || prev.linkedin,
-          github: links.github || ext.discovered_links?.github || prev.github,
-          portfolio: links.portfolio || prev.portfolio,
-          website: links.website || ext.discovered_links?.website || prev.website,
-          experience: mergedExperience.length > 0 ? mergedExperience : prev.experience,
-          education: mergedEducation.length > 0 ? mergedEducation : prev.education,
-          projects: mergedProjects.length > 0 ? mergedProjects : prev.projects,
+          linkedin: links.linkedin || ext.discovered_links?.linkedin || base.linkedin,
+          github: links.github || ext.discovered_links?.github || base.github,
+          portfolio: links.portfolio || ext.discovered_links?.portfolio || base.portfolio,
+          website: links.website || ext.discovered_links?.website || base.website,
+          experience: mergedExperience.length > 0 ? mergedExperience : base.experience,
+          education: mergedEducation.length > 0 ? mergedEducation : base.education,
+          projects: mergedProjects.length > 0 ? mergedProjects : base.projects,
+          achievements:
+            (base.achievements || []).length > 0
+              ? base.achievements
+              : ext.achievements || base.achievements,
         };
       });
       setSaveStatus("Unsaved Changes");
@@ -733,10 +1001,12 @@ const ResumeBuilder = () => {
       if (okSources.length > 0) {
         toast.success(`Extracted details from ${okSources.length} source(s)!`);
       } else {
-        toast.info("Sources processed with warnings — see extraction status below.");
+        toast.error("Extraction returned no usable profile data — check source status and URLs below.");
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not extract profile data.");
+      const msg = err instanceof Error ? err.message : "Could not extract profile data.";
+      setExtractionErrors([msg]);
+      toast.error(msg);
     } finally {
       setIsImporting(false);
     }
@@ -849,18 +1119,25 @@ const ResumeBuilder = () => {
               <DropdownMenuContent align="end" className="w-56 rounded-2xl">
                 <DropdownMenuLabel className="text-xs">Load Sample Profile</DropdownMenuLabel>
                 <DropdownMenuSeparator />
-                {Object.entries(demoProfiles).map(([key, profile]) => (
+                {Object.entries(demoProfiles).map(([key, demoProfile]) => (
                   <DropdownMenuItem
                     key={key}
                     onClick={() => loadDemoProfile(key)}
                     className="text-xs cursor-pointer rounded-xl"
                   >
                     <div className="flex flex-col">
-                      <span className="font-medium">{profile.label}</span>
-                      <span className="text-[10px] text-muted-foreground">{profile.role}</span>
+                      <span className="font-medium">{demoProfile.label}</span>
+                      <span className="text-[10px] text-muted-foreground">{demoProfile.role}</span>
                     </div>
                   </DropdownMenuItem>
                 ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={handleResetToBlank}
+                  className="text-xs cursor-pointer rounded-xl text-rose-500"
+                >
+                  Clear to Blank Profile
+                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
 
@@ -981,7 +1258,6 @@ const ResumeBuilder = () => {
                         customBorderColor,
                         customFontSize,
                         customFontFamily,
-                        title,
                       },
                       `${slugBase}-backup.json`,
                     )
@@ -1072,31 +1348,58 @@ const ResumeBuilder = () => {
             <div className="space-y-4 lg:max-h-[calc(100vh-14.5rem)] lg:overflow-y-auto pr-1 pb-6">
               {studioTab === "content" && (
                 <>
+                  {isSampleResumeData(data) && (
+                    <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span className="text-amber-800 dark:text-amber-200 font-medium">
+                        Sample Profile Active — previewing demo details. Clear or extract your real links before applying.
+                      </span>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={handleResetToBlank}
+                        className="h-7 text-[11px] rounded-lg border-amber-500/40"
+                      >
+                        Clear to Blank
+                      </Button>
+                    </div>
+                  )}
+
                   {/* Personal Details & Target Role */}
                   <StudioCard
                     title="Personal Details"
-                    subtitle="Header contact information and target job title"
+                    subtitle="Header contact information, headline, and target job title"
                     icon={User}
                   >
                     <div className="grid sm:grid-cols-2 gap-3">
                       <div className="space-y-1">
                         <Label className="text-[11px] text-muted-foreground">Full Name</Label>
                         <Input
-                          placeholder="John Doe"
+                          placeholder="Your full name"
                           value={data.name}
                           onChange={(e) => update("name", e.target.value)}
                           className="h-9 text-sm bg-background/60"
                         />
                       </div>
                       <div className="space-y-1">
-                        <Label className="text-[11px] text-muted-foreground">Target Job Title</Label>
+                        <Label className="text-[11px] text-muted-foreground">Professional Headline</Label>
                         <Input
-                          placeholder="e.g. Senior Software Engineer"
-                          value={data.targetJobTitle || ""}
-                          onChange={(e) => update("targetJobTitle", e.target.value)}
+                          placeholder="e.g. Full-Stack Python & React Engineer"
+                          value={data.headline || ""}
+                          onChange={(e) => update("headline", e.target.value)}
                           className="h-9 text-sm bg-background/60"
                         />
                       </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <Label className="text-[11px] text-muted-foreground">Target Job Title (for ATS & AI tailoring)</Label>
+                      <Input
+                        placeholder="e.g. Senior Backend Software Engineer"
+                        value={data.targetJobTitle || ""}
+                        onChange={(e) => update("targetJobTitle", e.target.value)}
+                        className="h-9 text-sm bg-background/60"
+                      />
                     </div>
 
                     <div className="grid sm:grid-cols-3 gap-3">
@@ -1184,24 +1487,66 @@ const ResumeBuilder = () => {
                         />
                       )}
                     </div>
-                    <Button
-                      onClick={handleAutoFill}
-                      disabled={isImporting}
-                      variant="outline"
-                      size="sm"
-                      className="w-full gap-2 rounded-xl h-9 text-xs"
-                      type="button"
-                    >
-                      {isImporting ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Extracting portfolio details...
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles className="h-3.5 w-3.5 text-primary" /> Extract from Portfolio & Links
-                        </>
-                      )}
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        onClick={handleAutoFill}
+                        disabled={isImporting}
+                        variant="outline"
+                        size="sm"
+                        className="flex-1 gap-2 rounded-xl h-9 text-xs"
+                        type="button"
+                      >
+                        {isImporting ? (
+                          <>
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" /> Extracting portfolio details...
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="h-3.5 w-3.5 text-primary" /> Extract from Portfolio & Links
+                          </>
+                        )}
+                      </Button>
+                      <Button
+                        onClick={() => void handleLoadFromCandidateProfile()}
+                        disabled={syncingProfile || !user}
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5 rounded-xl h-9 text-xs"
+                        type="button"
+                        title="Merge fields from your saved Candidate Profile"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5 text-primary" /> Pull Profile
+                      </Button>
+                      <Button
+                        onClick={() => void handleSaveToCandidateProfile()}
+                        disabled={syncingProfile || !user}
+                        variant="outline"
+                        size="sm"
+                        className="gap-1.5 rounded-xl h-9 text-xs"
+                        type="button"
+                        title="Save current details to your Centralized Candidate Profile"
+                      >
+                        <Save className="h-3.5 w-3.5 text-primary" /> Sync Profile
+                      </Button>
+                    </div>
+                    {githubRepoSummary && (
+                      <div className="rounded-lg bg-primary/5 border border-primary/20 px-2.5 py-1.5 text-[11px] text-foreground">
+                        {githubRepoSummary}
+                      </div>
+                    )}
+                    {extractionErrors.length > 0 && (
+                      <div className="rounded-lg bg-destructive/10 border border-destructive/30 px-2.5 py-1.5 text-[11px] text-destructive space-y-0.5">
+                        {extractionErrors.map((errMsg, i) => (
+                          <div key={i}>{errMsg}</div>
+                        ))}
+                      </div>
+                    )}
+                    {missingInfoPrompts.length > 0 && (
+                      <div className="rounded-lg bg-amber-500/10 border border-amber-500/30 px-2.5 py-1.5 text-[11px] text-amber-800 dark:text-amber-200">
+                        <span className="font-semibold">Still needed from you: </span>
+                        {missingInfoPrompts.join(" • ")}
+                      </div>
+                    )}
                     {extractionSources.length > 0 && (
                       <div className="space-y-1.5 pt-1">
                         {extractionSources.map((src, idx) => (
@@ -1608,6 +1953,120 @@ const ResumeBuilder = () => {
                       );
                     }
 
+                    if (key === "achievements") {
+                      return (
+                        <StudioCard
+                          key="achievements"
+                          title="Achievements & Awards"
+                          subtitle="Honors, hackathons, scholarships, and measurable recognition"
+                          icon={Award}
+                          isHidden={isHidden}
+                          isFirst={isFirst}
+                          isLast={isLast}
+                          onMoveUp={() => moveSection("achievements", "up")}
+                          onMoveDown={() => moveSection("achievements", "down")}
+                          onToggleVisibility={() => toggleSectionVisibility("achievements")}
+                        >
+                          <div className="space-y-3">
+                            {(data.achievements || []).map((ach, i) => (
+                              <div key={i} className="p-3 rounded-xl border border-border/70 bg-background/60 space-y-2 relative">
+                                <button
+                                  onClick={() => removeList("achievements", i)}
+                                  className="p-1 text-muted-foreground hover:text-destructive absolute right-2 top-2"
+                                  type="button"
+                                  aria-label="Remove achievement"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                                <Input
+                                  placeholder="Achievement / Award Title"
+                                  value={ach.title}
+                                  onChange={(e) => updateList("achievements", i, "title", e.target.value)}
+                                  className="h-8 text-xs pr-7"
+                                />
+                                <div className="grid grid-cols-2 gap-2">
+                                  <Input
+                                    placeholder="Organization / Issuer"
+                                    value={ach.issuer}
+                                    onChange={(e) => updateList("achievements", i, "issuer", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                  <Input
+                                    placeholder="Year"
+                                    value={ach.year}
+                                    onChange={(e) => updateList("achievements", i, "year", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
+                                <Textarea
+                                  placeholder="Brief details or measurable outcome..."
+                                  value={ach.desc}
+                                  onChange={(e) => updateList("achievements", i, "desc", e.target.value)}
+                                  rows={2}
+                                  className="text-xs"
+                                />
+                              </div>
+                            ))}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={addAchievement}
+                              className="w-full gap-1.5 rounded-xl text-xs h-8"
+                              type="button"
+                            >
+                              <Plus className="h-3.5 w-3.5" /> Add Achievement
+                            </Button>
+                          </div>
+                        </StudioCard>
+                      );
+                    }
+
+                    if (key.startsWith("custom:")) {
+                      const csId = key.slice("custom:".length);
+                      const cs = (data.customSections || []).find((c) => c.id === csId);
+                      if (!cs) return null;
+                      return (
+                        <StudioCard
+                          key={key}
+                          title={cs.title || "Custom Section"}
+                          icon={Layers}
+                          isHidden={isHidden}
+                          isFirst={isFirst}
+                          isLast={isLast}
+                          onMoveUp={() => moveSection(key, "up")}
+                          onMoveDown={() => moveSection(key, "down")}
+                          onToggleVisibility={() => toggleSectionVisibility(key)}
+                          action={
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => removeCustomSection(cs.id)}
+                              className="h-7 px-2 text-[11px] text-rose-500"
+                            >
+                              Delete
+                            </Button>
+                          }
+                        >
+                          <div className="space-y-2">
+                            <Input
+                              placeholder="Section Title (e.g. Publications, Open Source)"
+                              value={cs.title}
+                              onChange={(e) => updateCustomSection(cs.id, "title", e.target.value)}
+                              className="h-8 text-xs"
+                            />
+                            <Textarea
+                              placeholder="Write bullet points or details (one per line)..."
+                              value={cs.content}
+                              onChange={(e) => updateCustomSection(cs.id, "content", e.target.value)}
+                              rows={3}
+                              className="text-xs"
+                            />
+                          </div>
+                        </StudioCard>
+                      );
+                    }
+
                     if (key === "languages") {
                       return (
                         <StudioCard
@@ -1894,7 +2353,7 @@ const ResumeBuilder = () => {
                     <div className="space-y-2">
                       {sectionOrder.map((key, index) => {
                         const isHidden = hiddenSections.has(key);
-                        const label = SECTION_TITLES[key] || key;
+                        const label = getSectionTitle(key);
                         return (
                           <div
                             key={key}
@@ -1951,12 +2410,26 @@ const ResumeBuilder = () => {
                         );
                       })}
                     </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={addCustomSection}
+                      className="w-full gap-1.5 rounded-xl text-xs h-8 mt-2"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Add Custom Section
+                    </Button>
                   </StudioCard>
                 </>
               )}
 
               {studioTab === "ats" && (
-                <AtsScoreChecker data={data} resumeId={resumeId} onUpdateField={update} />
+                <AtsScoreChecker
+                  data={data}
+                  resumeId={resumeId}
+                  onUpdateField={update}
+                  onApplyParsedResume={handleApplyParsedResume}
+                />
               )}
             </div>
           </div>
