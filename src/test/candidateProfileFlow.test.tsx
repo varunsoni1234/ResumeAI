@@ -125,7 +125,6 @@ describe("Centralized Candidate Profile & Sample-Free Builder Flow", () => {
     });
 
     vi.mocked(api.extractPortfolio).mockResolvedValueOnce({
-      success: true,
       sources: [
         {
           url: "https://github.com/torvalds",
@@ -151,7 +150,7 @@ describe("Centralized Candidate Profile & Sample-Free Builder Flow", () => {
           recent_public_events: 15,
           push_events: 10,
           pr_events: 2,
-          languages: { C: 50000 },
+          top_languages: { C: 50000 },
         },
         missing_fields: ["Phone number missing"],
       },
