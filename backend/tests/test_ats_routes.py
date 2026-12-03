@@ -276,3 +276,72 @@ def test_ats_api_persists_history_updates_resume_and_isolates_users(client: Test
         user2_hist = client.get("/api/v1/ats/history", headers=_auth_header())
         assert user2_hist.status_code == 200
         assert len(user2_hist.json()) == 0
+
+
+def test_ats_score_separation_ml_metrics_and_resume_file_parsing(client: TestClient) -> None:
+    from app.services.export_pdf import generate_pdf_bytes
+    from app.services.export_docx import generate_docx_bytes
+
+    swe = _strong_swe_resume()
+
+    # Without JD: job_match_score MUST be None cleanly (no misleading job match!)
+    no_jd = evaluate_resume_ats(swe, "Senior Software Engineer", None)
+    assert no_jd.mode == "role_baseline"
+    assert no_jd.job_match_score is None
+    assert 0 <= no_jd.general_quality_score <= 100
+    assert 0 <= no_jd.parsing_compatibility_score <= 100
+
+    # With structured JD containing Required & Preferred sections:
+    structured_jd = (
+        "Seeking Senior Backend Python Engineer with 5+ years of experience. "
+        "Required: Python, FastAPI, PostgreSQL, Docker, AWS. "
+        "Preferred Skills: Terraform, GraphQL, Apache Kafka."
+    )
+    with_jd = evaluate_resume_ats(swe, "Senior Software Engineer", structured_jd)
+    assert with_jd.mode == "jd_matched"
+    assert with_jd.job_match_score is not None
+    assert "Python" in with_jd.required_skills_matched
+    assert "Terraform" in with_jd.preferred_skills_missing
+    assert "CloudScale Inc" in with_jd.extracted_entities["organizations"]
+    assert with_jd.ml_assessment["predicted_score"] is not None
+    for rec in with_jd.recommendations:
+        assert "add verified experience" not in rec.detail.lower()
+
+    # ML metrics & PDF/DOCX file parsing endpoints
+    with patch("app.api.deps.verify_firebase_id_token", return_value=_USER1_CLAIMS):
+        ml_res = client.get("/api/v1/ats/ml-info", headers=_auth_header())
+        assert ml_res.status_code == 200
+        ml_json = ml_res.json()
+        assert ml_json["dataset_rows"] == 60
+        assert ml_json["cv_folds"] == 5
+        assert 0.0 <= ml_json["holdout_accuracy"] <= 1.0
+
+        pdf_bytes = generate_pdf_bytes("classic", swe)
+        pdf_up = client.post(
+            "/api/v1/ats/parse-resume",
+            headers=_auth_header(),
+            files={"file": ("jordan_resume.pdf", pdf_bytes, "application/pdf")},
+            data={"target_role": "Backend Engineer", "job_description": structured_jd, "run_ats_check": "true"},
+        )
+        assert pdf_up.status_code == 200
+        pdf_body = pdf_up.json()
+        assert pdf_body["file_type"] == "pdf"
+        assert pdf_body["parsed_resume"]["email"] == "jordan.lee@example.com"
+        assert pdf_body["ats_evaluation"]["job_match_score"] is not None
+
+        docx_bytes = generate_docx_bytes("modern", swe)
+        docx_up = client.post(
+            "/api/v1/ats/parse-resume",
+            headers=_auth_header(),
+            files={"file": ("jordan_resume.docx", docx_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+            data={"run_ats_check": "false"},
+        )
+        assert docx_up.status_code == 200
+        assert docx_up.json()["file_type"] == "docx"
+
+        bad_up = client.post(
+            "/api/v1/ats/parse-resume",
+            headers=_auth_header(),
+            files={"file": ("spoofed.pdf", b"not actually a pdf file", "application/pdf")},
+        )
+        assert bad_up.status_code == 400
