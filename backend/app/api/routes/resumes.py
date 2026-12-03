@@ -7,7 +7,9 @@ from app.api.deps import get_current_user
 from app.core.database import get_db
 from app.models.resume import Resume
 from app.models.user import User
+from app.schemas.generation import ResumeGenerateRequest, ResumeGenerateResponse
 from app.schemas.resume import ResumeCreate, ResumeOut, ResumeUpdate
+from app.services import resume_generator
 
 router = APIRouter()
 
@@ -60,6 +62,18 @@ def create_resume(
     db.commit()
     db.refresh(resume)
     return resume
+
+
+@router.post("/generate", response_model=ResumeGenerateResponse)
+def generate_resume_endpoint(
+    payload: ResumeGenerateRequest,
+    _current_user: User = Depends(get_current_user),
+) -> ResumeGenerateResponse:
+    """
+    Combine candidate input, portfolio URL extraction, NLP keyword matching, and Gemini AI
+    to generate a job-specific ATS-aligned resume draft with live ATS score evaluation.
+    """
+    return resume_generator.generate_tailored_resume(payload)
 
 
 @router.get("/{resume_id}", response_model=ResumeOut)

@@ -76,6 +76,7 @@ import { ResumeThemePreview } from "@/features/resume-builder/ResumeThemePreview
 import { useResumeExport } from "@/features/resume-builder/useResumeExport";
 import { AtsScoreChecker } from "@/features/resume-builder/AtsScoreChecker";
 import { GeminiAiAssistantCard } from "@/features/resume-builder/GeminiAiAssistantCard";
+import { AiResumeGeneratorModal } from "@/features/resume-builder/AiResumeGeneratorModal";
 import { enhanceBulletWithAI, generateSummaryOptions } from "@/features/resume-builder/aiHelpers";
 import type { ResumeData, ResumeListField, ResumeTheme } from "@/features/resume-builder/types";
 
@@ -320,6 +321,7 @@ const ResumeBuilder = () => {
   const [pastedProfileText, setPastedProfileText] = useState("");
   const [showPasteProfile, setShowPasteProfile] = useState(false);
   const [extractionSources, setExtractionSources] = useState<ExtractedSourceStatus[]>([]);
+  const [aiGeneratorOpen, setAiGeneratorOpen] = useState(false);
 
   const { downloadPDF, downloadPNG, downloadJPEG, printResume, exportJSON, copyPlainText } = useResumeExport();
 
@@ -607,6 +609,20 @@ const ResumeBuilder = () => {
     );
   };
 
+  const handleApplyGeneratedResume = (generated: ResumeData, recommendedTheme?: ResumeTheme) => {
+    setData((prev) => ({
+      ...prev,
+      ...generated,
+      sectionOrder: prev.sectionOrder,
+      hiddenSections: prev.hiddenSections,
+    }));
+    if (recommendedTheme && recommendedTheme in themeMeta) {
+      setSearchParams({ theme: recommendedTheme, ...(resumeId ? { id: resumeId } : {}) });
+    }
+    setSaveStatus("Unsaved Changes");
+    toast.success("Generated resume applied to studio!");
+  };
+
   const handleAutoFill = async () => {
     const links = {
       linkedin: data.linkedin.trim(),
@@ -776,6 +792,16 @@ const ResumeBuilder = () => {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setAiGeneratorOpen(true)}
+              className="h-8 text-xs gap-1.5 rounded-xl bg-primary/10 border-primary/30 text-primary hover:bg-primary/15"
+            >
+              <Wand2 className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">AI Generator</span>
+            </Button>
+
             <Button
               size="sm"
               variant="outline"
@@ -2140,6 +2166,13 @@ const ResumeBuilder = () => {
           </div>
         </DialogContent>
       </Dialog>
+
+      <AiResumeGeneratorModal
+        open={aiGeneratorOpen}
+        onOpenChange={setAiGeneratorOpen}
+        currentData={data}
+        onApplyGenerated={handleApplyGeneratedResume}
+      />
     </div>
   );
 };

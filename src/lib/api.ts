@@ -275,6 +275,31 @@ export interface PortfolioExtractResponse {
   warnings: string[];
 }
 
+export interface ResumeGeneratePayload {
+  target_role: string;
+  job_description?: string;
+  resume_data: Record<string, unknown>;
+  github?: string;
+  linkedin?: string;
+  portfolio?: string;
+  website?: string;
+  pasted_text?: string;
+  tone?: "technical" | "executive" | "fresher" | "academic";
+  include_portfolio_extraction?: boolean;
+  run_ats_check?: boolean;
+}
+
+export interface ResumeGenerateResponse {
+  generated_resume: ResumeData;
+  recommended_theme: ResumeTheme;
+  tailoring_highlights: string[];
+  extraction_sources: ExtractedSourceStatus[];
+  ats_evaluation?: AtsEvaluateResponse | null;
+  source: "gemini" | "fallback";
+  model_used?: string | null;
+  warnings: string[];
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -426,5 +451,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
       timeoutMs: 25000,
+    }),
+  generateResume: (payload: ResumeGeneratePayload) =>
+    request<ResumeGenerateResponse>("/resumes/generate", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: 38000,
     }),
 };
