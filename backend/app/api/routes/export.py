@@ -7,12 +7,15 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.core.rate_limit import rate_limit_dependency
 from app.models.resume import Resume
 from app.models.user import User
 from app.schemas.export import ResumeExportRequest
 from app.services import export_docx, export_pdf
 
-router = APIRouter()
+router = APIRouter(
+    dependencies=[Depends(rate_limit_dependency("export", max_requests=30, window_seconds=60))]
+)
 
 _DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
