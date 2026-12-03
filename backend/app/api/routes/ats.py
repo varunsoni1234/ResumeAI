@@ -1,15 +1,22 @@
 import uuid
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, status
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
+from app.core.rate_limit import rate_limit_dependency
+from app.ml import train_ats_model
 from app.models.ats_evaluation import AtsEvaluation
 from app.models.resume import Resume
 from app.models.user import User
-from app.schemas.ats import AtsEvaluateRequest, AtsEvaluateResponse, AtsHistoryItem
-from app.services import ats_engine
+from app.schemas.ats import (
+    AtsEvaluateRequest,
+    AtsEvaluateResponse,
+    AtsHistoryItem,
+    AtsParseResumeResponse,
+)
+from app.services import ats_engine, resume_parser
 
 router = APIRouter()
 
@@ -23,7 +30,18 @@ def get_default_weights(_current_user: User = Depends(get_current_user)) -> dict
     }
 
 
-@router.post("/evaluate", response_model=AtsEvaluateResponse)
+@router.get("/ml-info")
+def get_ml_model_info(_current_user: User = Depends(get_current_user)) -> dict:
+    """Expose verified scikit-learn CV and holdout evaluation metrics for the ATS model."""
+    bundle = train_ats_model.load_ml_bundle()
+    return bundle.get("metrics") or {}
+
+
+@router.post(
+    "/evaluate",
+    response_model=AtsEvaluateResponse,
+    dependencies=[Depends(rate_limit_dependency("ats-evaluate", max_requests=40, window_seconds=60))],
+)
 def evaluate_ats(
     payload: AtsEvaluateRequest,
     current_user: User = Depends(get_current_user),
@@ -113,3 +131,60 @@ def list_ats_history(
             )
         )
     return items
+
+
+@router.post(
+    "/parse-resume",
+    response_model=AtsParseResumeResponse,
+    dependencies=[Depends(rate_limit_dependency("ats-parse", max_requests=20, window_seconds=60))],
+)
+async def parse_uploaded_resume(
+    file: UploadFile = File(...),
+    target_role: str | None = Form(default=None),
+    job_description: str | None = Form(default=None),
+    run_ats_check: bool = Form(default=True),
+    _current_user: User = Depends(get_current_user),
+) -> AtsParseResumeResponse:
+    """
+    Parse an uploaded .pdf or .docx resume, extract structured sections and formatting diagnostics,
+    and optionally compute an independent Python NLP/ML ATS score.
+    """
+    raw_bytes = await file.read()
+    try:
+        parsed = resume_parser.parse_resume_file(file.filename or "resume.pdf", raw_bytes)
+    except resume_parser.ResumeParseError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+
+    ats_eval = None
+    if run_ats_check:
+        ats_eval = ats_engine.evaluate_resume_ats(
+            resume_data=parsed["parsed_resume"],
+            target_role=target_role,
+            job_description=job_description,
+        )
+        # Merge parser-level formatting diagnostics seamlessly
+        merged_issues = list(parsed["formatting_issues"])
+        for iss in ats_eval.formatting_issues:
+            if iss not in merged_issues:
+                merged_issues.append(iss)
+        ats_eval.formatting_issues = merged_issues
+        ats_eval.parsing_compatibility_score = min(
+            ats_eval.parsing_compatibility_score,
+            parsed["parsing_compatibility_score"],
+        )
+
+    return AtsParseResumeResponse(
+        filename=parsed["filename"],
+        file_type=parsed["file_type"],
+        page_count=parsed["page_count"],
+        word_count=parsed["word_count"],
+        parsing_compatibility_score=parsed["parsing_compatibility_score"],
+        detected_sections=parsed["detected_sections"],
+        formatting_issues=parsed["formatting_issues"],
+        parsed_resume=parsed["parsed_resume"],
+        raw_text_preview=parsed["raw_text_preview"],
+        ats_evaluation=ats_eval,
+    )
