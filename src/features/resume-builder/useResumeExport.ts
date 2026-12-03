@@ -2,6 +2,7 @@ import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import { api, type ResumeExportPayload } from "@/lib/api";
+import { isSampleResumeData } from "./data";
 import type { ResumeData, ResumeTheme } from "./types";
 
 // 72 DPI A4 dimensions matching the 595x842 live preview 1:1
@@ -300,7 +301,8 @@ export const useResumeExport = () => {
       const parts: string[] = [];
 
       parts.push(data.name.toUpperCase());
-      if (data.targetJobTitle) parts.push(data.targetJobTitle);
+      const titleLine = data.headline || data.targetJobTitle;
+      if (titleLine) parts.push(titleLine);
       const contactInfo = [data.email, data.phone, data.location].filter(Boolean).join(" | ");
       if (contactInfo) parts.push(contactInfo);
       const links = [data.linkedin, data.github, data.portfolio, data.website].filter(Boolean).join(" | ");
@@ -337,6 +339,28 @@ export const useResumeExport = () => {
         });
       }
 
+      if (data.achievements && data.achievements.length > 0) {
+        parts.push("\nACHIEVEMENTS & AWARDS");
+        data.achievements.forEach((a) => {
+          parts.push(
+            `${a.title}${a.issuer ? ` — ${a.issuer}` : ""}${a.year ? ` (${a.year})` : ""}${a.desc ? `\n${a.desc}` : ""}`,
+          );
+        });
+      }
+
+      if (data.languages && data.languages.length > 0) {
+        parts.push("\nLANGUAGES");
+        parts.push(data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • "));
+      }
+
+      if (data.customSections && data.customSections.length > 0) {
+        data.customSections.forEach((cs) => {
+          if (!cs.title?.trim() && !cs.content?.trim()) return;
+          parts.push(`\n${(cs.title || "Additional Section").toUpperCase()}`);
+          if (cs.content?.trim()) parts.push(cs.content.trim());
+        });
+      }
+
       const text = parts.join("\n");
       navigator.clipboard.writeText(text);
       toast.success("Plain text copied to clipboard!");
@@ -357,6 +381,9 @@ export const useResumeExport = () => {
   };
 
   const downloadVectorPdf = async (payload: ResumeExportPayload, filename = "resume-ats.pdf") => {
+    if (isSampleResumeData(payload.data as Partial<ResumeData>)) {
+      toast.warning("Sample placeholder profile detected. Replace sample details with your own before applying.");
+    }
     const toastId = toast.loading("Generating selectable vector PDF...");
     try {
       const blob = await api.exportPdfBlob(payload);
@@ -368,6 +395,9 @@ export const useResumeExport = () => {
   };
 
   const downloadDocx = async (payload: ResumeExportPayload, filename = "resume.docx") => {
+    if (isSampleResumeData(payload.data as Partial<ResumeData>)) {
+      toast.warning("Sample placeholder profile detected. Replace sample details with your own before applying.");
+    }
     const toastId = toast.loading("Generating editable Word (.docx)...");
     try {
       const blob = await api.exportDocxBlob(payload);
