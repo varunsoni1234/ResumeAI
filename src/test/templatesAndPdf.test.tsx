@@ -1,6 +1,11 @@
 import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
-import { defaultResumeData, primaryTemplates } from "@/features/resume-builder/data";
+import {
+  createCleanUserResumeData,
+  defaultResumeData,
+  isSampleResumeData,
+  primaryTemplates,
+} from "@/features/resume-builder/data";
 import { ResumeThemePreview } from "@/features/resume-builder/ResumeThemePreview";
 import { computePageSlices } from "@/features/resume-builder/useResumeExport";
 
@@ -8,7 +13,23 @@ describe("Professional Resume Templates", () => {
   it("renders all 10 primary templates with complete resume content and zero emojis", () => {
     const sample = {
       ...defaultResumeData,
-      targetJobTitle: "Principal Platform Engineer",
+      headline: "Principal Platform Engineer",
+      targetJobTitle: "Staff Infrastructure Architect",
+      achievements: [
+        {
+          title: "Open Source CNCF Award",
+          issuer: "Linux Foundation",
+          year: "2024",
+          desc: "Recognized for Kubernetes scheduling contributions.",
+        },
+      ],
+      customSections: [
+        {
+          id: "pub-1",
+          title: "Publications",
+          content: "• High-Throughput Distributed Consensus Systems (2024)",
+        },
+      ],
     };
 
     for (const tpl of primaryTemplates) {
@@ -25,6 +46,8 @@ describe("Professional Resume Templates", () => {
       expect(text).toContain(sample.projects[0].name);
       expect(text).toContain(sample.education[0].school);
       expect(text).toContain(sample.certifications![0].name);
+      expect(text).toContain(sample.achievements[0].title);
+      expect(text).toContain("Publications");
       expect(text).toContain(sample.languages![0].language);
 
       // Ensure no unprofessional emojis appear in any template
@@ -43,6 +66,17 @@ describe("Professional Resume Templates", () => {
 
       unmount();
     }
+  });
+
+  it("detects sample John Doe data cleanly while keeping clean candidate data untouched", () => {
+    expect(isSampleResumeData(defaultResumeData)).toBe(true);
+    expect(isSampleResumeData({ github: "https://github.com/johndoe" })).toBe(true);
+
+    const clean = createCleanUserResumeData("Priya Sharma", "priya@company.org");
+    expect(clean.name).toBe("Priya Sharma");
+    expect(clean.email).toBe("priya@company.org");
+    expect(clean.experience).toEqual([]);
+    expect(isSampleResumeData(clean)).toBe(false);
   });
 });
 
