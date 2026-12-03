@@ -31,18 +31,76 @@ class _GeneratedEducation(BaseModel):
     year: str = ""
 
 
+class _GeneratedAchievement(BaseModel):
+    title: str = ""
+    issuer: str = ""
+    year: str = ""
+    desc: str = ""
+
+
 class _GeminiGeneratedResumePayload(BaseModel):
+    headline: str = ""
     summary: str
     skills: str
     experience: list[_GeneratedExperience] = Field(default_factory=list)
     projects: list[_GeneratedProject] = Field(default_factory=list)
     education: list[_GeneratedEducation] = Field(default_factory=list)
+    achievements: list[_GeneratedAchievement] = Field(default_factory=list)
     tailoring_highlights: list[str] = Field(default_factory=list)
 
 
-def recommend_theme_for_role(target_role: str, tone: str) -> str:
+_SAMPLE_NAMES = {"john doe", "dr. alex rivera", "emily zhang", "marcus vance"}
+_SAMPLE_EMAILS = {
+    "john.doe@example.com",
+    "alex.rivera@ai-research.org",
+    "emily.zhang@alumni.edu",
+    "marcus.vance@executive.io",
+}
+_SAMPLE_URL_MARKERS = ("johndoe", "alex-rivera-ds", "alexrivera", "emilyzhang", "marcus-vance-pm", "marcusvance")
+
+
+def _scrub_sample_resume_data(raw_data: dict[str, Any]) -> tuple[dict[str, Any], bool]:
+    """Strip pre-populated demo/John Doe sample fields so they never leak into real candidates."""
+    base = dict(raw_data or {})
+    name_low = str(base.get("name") or "").strip().lower()
+    email_low = str(base.get("email") or "").strip().lower()
+    links_blob = " ".join(str(base.get(k) or "").lower() for k in ("linkedin", "github", "portfolio", "website"))
+
+    is_sample = (
+        name_low in _SAMPLE_NAMES
+        or email_low in _SAMPLE_EMAILS
+        or any(marker in links_blob for marker in _SAMPLE_URL_MARKERS)
+    )
+    if not is_sample:
+        return base, False
+
+    cleaned = {
+        "linkedin": "" if any(m in str(base.get("linkedin") or "").lower() for m in _SAMPLE_URL_MARKERS) else base.get("linkedin", ""),
+        "github": "" if any(m in str(base.get("github") or "").lower() for m in _SAMPLE_URL_MARKERS) else base.get("github", ""),
+        "portfolio": "" if any(m in str(base.get("portfolio") or "").lower() for m in _SAMPLE_URL_MARKERS) else base.get("portfolio", ""),
+        "website": "" if any(m in str(base.get("website") or "").lower() for m in _SAMPLE_URL_MARKERS) else base.get("website", ""),
+        "name": "" if name_low in _SAMPLE_NAMES else base.get("name", ""),
+        "email": "" if email_low in _SAMPLE_EMAILS else base.get("email", ""),
+        "phone": "",
+        "location": "",
+        "summary": "",
+        "skills": "",
+        "education": [],
+        "experience": [],
+        "projects": [],
+        "certifications": [],
+        "achievements": [],
+        "languages": [],
+        "customSections": [],
+        "targetJobTitle": base.get("targetJobTitle") or "",
+        "targetJobDescription": base.get("targetJobDescription") or "",
+    }
+    return cleaned, True
+
+
+def recommend_theme_for_role(target_role: str, tone: str, resume_type: str = "job_specific") -> str:
     """Pick the most suitable ATS template from our 10 primary themes."""
-    if tone == "fresher":
+    if resume_type in {"fresher", "internship"} or tone == "fresher":
         return "fresher"
     if tone == "academic":
         return "academic-research"
@@ -64,14 +122,19 @@ def recommend_theme_for_role(target_role: str, tone: str) -> str:
     return "management-executive" if tone == "executive" else "modern"
 
 
-def _merge_candidate_sources(req: ResumeGenerateRequest) -> tuple[dict[str, Any], list[ExtractedSourceStatus], list[str]]:
+def _merge_candidate_sources(
+    req: ResumeGenerateRequest,
+) -> tuple[dict[str, Any], list[ExtractedSourceStatus], list[str], dict[str, str]]:
     """
-    Combine explicit resume_data with optional live portfolio extraction from Stage 3
-    without overwriting user-entered contact details or erasing existing items.
+    Combine validated candidate resume_data with optional live portfolio extraction
+    without overwriting user-entered contact details or retaining sample placeholders.
     """
-    base = dict(req.resume_data or {})
+    base, was_scrubbed = _scrub_sample_resume_data(dict(req.resume_data or {}))
     warnings: list[str] = []
+    if was_scrubbed:
+        warnings.append("Removed unedited sample/demo placeholder fields before synthesis.")
     sources: list[ExtractedSourceStatus] = []
+    provenance: dict[str, str] = {}
 
     github = (req.github if req.github is not None else base.get("github")) or ""
     linkedin = (req.linkedin if req.linkedin is not None else base.get("linkedin")) or ""
@@ -97,17 +160,46 @@ def _merge_candidate_sources(req: ResumeGenerateRequest) -> tuple[dict[str, Any]
         warnings.extend(ext_resp.warnings)
         extracted_payload = ext_resp.extracted
 
+    user_name = str(base.get("name") or "").strip()
+    ext_name = (extracted_payload.name or "").strip() if extracted_payload else ""
+    final_name = user_name or ext_name or (extracted_payload.username or "" if extracted_payload else "")
+    provenance["name"] = "user" if user_name else ("extracted" if final_name else "missing")
+
+    user_email = str(base.get("email") or "").strip()
+    ext_email = (extracted_payload.email or "").strip() if extracted_payload else ""
+    final_email = user_email or ext_email
+    provenance["email"] = "user" if user_email else ("extracted" if final_email else "missing")
+
+    user_phone = str(base.get("phone") or "").strip()
+    provenance["phone"] = "user" if user_phone else "missing"
+
+    user_loc = str(base.get("location") or "").strip()
+    ext_loc = (extracted_payload.location or "").strip() if extracted_payload else ""
+    final_loc = user_loc or ext_loc
+    provenance["location"] = "user" if user_loc else ("extracted" if final_loc else "missing")
+
     existing_skills = [
         s.strip()
         for s in re.split(r"[,;\n]+", str(base.get("skills") or ""))
         if s.strip()
     ]
-    merged_skills = portfolio_extractor._merge_skills(
-        existing_skills,
-        extracted_payload.skills if extracted_payload else [],
-    )
+    ext_skills = extracted_payload.skills if extracted_payload else []
+    merged_skills = portfolio_extractor._merge_skills(existing_skills, ext_skills)
+    if existing_skills and ext_skills:
+        provenance["skills"] = "merged (user + extracted)"
+    elif ext_skills:
+        provenance["skills"] = "extracted"
+    elif existing_skills:
+        provenance["skills"] = "user"
+    else:
+        provenance["skills"] = "missing"
 
-    existing_exp = [e for e in (base.get("experience") or []) if isinstance(e, dict) and any(str(e.get(k) or "").strip() for k in ("role", "company", "desc"))]
+    existing_exp = [
+        e
+        for e in (base.get("experience") or [])
+        if isinstance(e, dict) and any(str(e.get(k) or "").strip() for k in ("role", "company", "desc"))
+    ]
+    exp_added_from_ext = False
     if extracted_payload and extracted_payload.experience:
         seen_exp = {(str(e.get("company") or "").lower(), str(e.get("role") or "").lower()) for e in existing_exp}
         for item in extracted_payload.experience:
@@ -115,16 +207,34 @@ def _merge_candidate_sources(req: ResumeGenerateRequest) -> tuple[dict[str, Any]
             if key not in seen_exp and (item.role or item.desc):
                 seen_exp.add(key)
                 existing_exp.append(item.model_dump())
+                exp_added_from_ext = True
+    provenance["experience"] = (
+        "merged (user + extracted)" if (exp_added_from_ext and existing_exp) else ("extracted" if exp_added_from_ext else ("user" if existing_exp else "missing"))
+    )
 
-    existing_proj = [p for p in (base.get("projects") or []) if isinstance(p, dict) and any(str(p.get(k) or "").strip() for k in ("name", "desc"))]
+    existing_proj = [
+        {k: p.get(k, "") for k in ("name", "tech", "desc") if k in p} | {"name": str(p.get("name") or ""), "tech": str(p.get("tech") or ""), "desc": str(p.get("desc") or "")}
+        for p in (base.get("projects") or [])
+        if isinstance(p, dict) and any(str(p.get(k) or "").strip() for k in ("name", "desc"))
+    ]
+    proj_added_from_ext = False
     if extracted_payload and extracted_payload.projects:
         seen_proj = {str(p.get("name") or "").strip().lower() for p in existing_proj}
         for item in extracted_payload.projects:
             if item.name.strip().lower() not in seen_proj and item.name.strip():
                 seen_proj.add(item.name.strip().lower())
-                existing_proj.append(item.model_dump())
+                existing_proj.append({"name": item.name, "tech": item.tech, "desc": item.desc})
+                proj_added_from_ext = True
+    provenance["projects"] = (
+        "merged (user + extracted)" if (proj_added_from_ext and existing_proj) else ("extracted" if proj_added_from_ext else ("user" if existing_proj else "missing"))
+    )
 
-    existing_edu = [e for e in (base.get("education") or []) if isinstance(e, dict) and any(str(e.get(k) or "").strip() for k in ("school", "degree"))]
+    existing_edu = [
+        e
+        for e in (base.get("education") or [])
+        if isinstance(e, dict) and any(str(e.get(k) or "").strip() for k in ("school", "degree"))
+    ]
+    edu_added_from_ext = False
     if extracted_payload and extracted_payload.education:
         seen_edu = {(str(e.get("school") or "").strip().lower(), str(e.get("degree") or "").strip().lower()) for e in existing_edu}
         for item in extracted_payload.education:
@@ -132,28 +242,36 @@ def _merge_candidate_sources(req: ResumeGenerateRequest) -> tuple[dict[str, Any]
             if (item.school.strip() or item.degree.strip()) and key not in seen_edu:
                 seen_edu.add(key)
                 existing_edu.append(item.model_dump())
+                edu_added_from_ext = True
+    provenance["education"] = "extracted" if edu_added_from_ext else ("user" if existing_edu else "missing")
+
+    user_summary = str(base.get("summary") or "").strip()
+    ext_summary = (extracted_payload.summary or "").strip() if extracted_payload else ""
+    user_headline = str(base.get("headline") or req.target_role or "").strip()
 
     merged: dict[str, Any] = {
-        "name": str(base.get("name") or "").strip() or (extracted_payload.name if extracted_payload else "") or "",
-        "email": str(base.get("email") or "").strip() or (extracted_payload.email if extracted_payload else "") or "",
-        "phone": str(base.get("phone") or "").strip(),
-        "location": str(base.get("location") or "").strip() or (extracted_payload.location if extracted_payload else "") or "",
+        "name": final_name,
+        "headline": user_headline,
+        "email": final_email,
+        "phone": user_phone,
+        "location": final_loc,
         "linkedin": str(linkedin).strip() or (extracted_payload.discovered_links.get("linkedin", "") if extracted_payload else ""),
         "github": str(github).strip() or (extracted_payload.discovered_links.get("github", "") if extracted_payload else ""),
         "portfolio": str(portfolio).strip(),
         "website": str(website).strip() or (extracted_payload.discovered_links.get("website", "") if extracted_payload else ""),
-        "summary": str(base.get("summary") or "").strip() or (extracted_payload.summary if extracted_payload else "") or "",
+        "summary": user_summary or ext_summary,
         "skills": ", ".join(merged_skills),
         "experience": existing_exp,
         "projects": existing_proj,
         "education": existing_edu,
-        "certifications": base.get("certifications") or [],
-        "languages": base.get("languages") or [],
+        "certifications": [c for c in (base.get("certifications") or []) if isinstance(c, dict) and any(str(v).strip() for v in c.values())],
+        "achievements": [a for a in (base.get("achievements") or []) if isinstance(a, dict) and any(str(v).strip() for v in a.values())],
+        "languages": [l for l in (base.get("languages") or []) if isinstance(l, dict) and any(str(v).strip() for v in l.values())],
         "customSections": base.get("customSections") or [],
         "targetJobTitle": req.target_role.strip(),
         "targetJobDescription": ats_engine.clean_html_text(req.job_description or base.get("targetJobDescription") or ""),
     }
-    return merged, sources, warnings
+    return merged, sources, warnings, provenance
 
 
 def _fallback_synthesize(
@@ -231,22 +349,39 @@ def _fallback_synthesize(
     return synthesized, highlights_notes
 
 
+def _compute_missing_info_prompts(resume: dict[str, Any]) -> list[str]:
+    prompts: list[str] = []
+    if not str(resume.get("name") or "").strip():
+        prompts.append("Add your full name in Personal Details.")
+    if not str(resume.get("email") or "").strip():
+        prompts.append("Add your contact email address so recruiters can reach you.")
+    if not str(resume.get("phone") or "").strip():
+        prompts.append("Add your phone number (never auto-invented from public links).")
+    if not str(resume.get("location") or "").strip():
+        prompts.append("Add your city/location for role matching.")
+    if not resume.get("education"):
+        prompts.append("Add your Education degree, school, and graduation year.")
+    if not resume.get("experience"):
+        prompts.append("Add internships, volunteer work, or full-time experience if applicable.")
+    return prompts
+
+
 def generate_tailored_resume(
     req: ResumeGenerateRequest,
     settings: Settings | None = None,
 ) -> ResumeGenerateResponse:
     """
-    End-to-end resume generation combining Stage 3 portfolio extraction, candidate input,
-    Stage 2 NLP/TF-IDF target keyword extraction, and Stage 1 Gemini AI synthesis.
+    End-to-end resume generation combining live portfolio extraction, validated candidate input,
+    NLP keyword/topic extraction, Gemini synthesis with strict fact preservation, and Python ATS scoring.
     """
     cfg = settings or get_settings()
-    merged, sources, warnings = _merge_candidate_sources(req)
+    merged, sources, warnings, provenance = _merge_candidate_sources(req)
 
     stopwords, _ = ats_engine._load_nltk_tools()
     jd_clean = str(merged.get("targetJobDescription") or "")
     target_keywords, _ = ats_engine._extract_target_keywords(jd_clean, req.target_role, stopwords)
 
-    recommended_theme = recommend_theme_for_role(req.target_role, req.tone)
+    recommended_theme = recommend_theme_for_role(req.target_role, req.tone, req.resume_type)
     source_used: str = "fallback"
     model_used: str | None = None
     tailoring_highlights: list[str] = []
@@ -258,22 +393,26 @@ def generate_tailored_resume(
         "experience": merged["experience"],
         "projects": merged["projects"],
         "education": merged["education"],
+        "certifications": merged["certifications"],
+        "achievements": merged["achievements"],
     }
 
     system_prompt = (
         "You are an expert ATS resume writer synthesizing factual candidate data into a job-specific resume. "
-        f"Requested tone: {req.tone}. "
-        "CRITICAL INTEGRITY RULE: Preserve factual companies, job titles, dates, schools, degrees, and project names. "
-        "NEVER fabricate employers, degrees, certifications, or fake percentage metrics. "
-        "Prioritize relevant skills present in Candidate Facts + Extracted Portfolio and craft strong ATS-friendly bullets."
+        f"Resume mode: {req.resume_type}. Requested tone: {req.tone}. "
+        "CRITICAL INTEGRITY RULE: Preserve exact companies, job titles, dates, schools, degrees, certification issuers, "
+        "and project names. NEVER fabricate employers, degrees, phone numbers, emails, certifications, achievements, "
+        "unpossessed skills, or fake numerical metrics. Only refine phrasing and craft a professional headline and summary "
+        "strictly grounded in Candidate Facts JSON."
     )
     user_prompt = (
         f"Target Role: {req.target_role}\n"
+        f"Resume Type: {req.resume_type}\n"
         f"NLP-Extracted High-Priority Role/JD Keywords: {', '.join(target_keywords[:16])}\n"
         f"Target Job Description:\n{jd_clean[:5000] or 'None provided — optimize cleanly for Target Role'}\n\n"
         f"Verified Candidate Facts & Portfolio Data JSON:\n{json.dumps(candidate_facts, ensure_ascii=False)[:10000]}\n\n"
-        "Return JSON with refined 'summary', prioritized comma-separated 'skills' (only skills justified by candidate facts), "
-        "'experience' items, 'projects' items, 'education' items, and 2-4 'tailoring_highlights'."
+        "Return JSON with concise 'headline', refined 'summary', prioritized comma-separated 'skills' (ONLY skills justified by candidate facts), "
+        "'experience' items, 'projects' items, 'education' items, 'achievements' items, and 2-4 'tailoring_highlights'."
     )
 
     try:
@@ -285,36 +424,99 @@ def generate_tailored_resume(
         )
         source_used = "gemini"
         model_used = model_name
-        final_resume["summary"] = parsed.summary.strip() or final_resume["summary"]
-        gemini_skills = [
-            s.strip()
-            for s in re.split(r"[,;\n]+", parsed.skills or "")
-            if s.strip()
-        ]
+
+        headline_text = parsed.headline.strip() or final_resume.get("headline") or req.target_role.strip()
+        final_resume["headline"] = headline_text
+        final_resume["targetJobTitle"] = final_resume.get("targetJobTitle") or headline_text
+        provenance["headline"] = "ai_generated"
+
+        if parsed.summary.strip():
+            final_resume["summary"] = parsed.summary.strip()
+            provenance["summary"] = "ai_generated"
+        else:
+            provenance["summary"] = "user" if merged.get("summary") else "missing"
+
+        # Enforce strict verified-skill preservation: only keep skills justified by candidate facts!
         user_skills = [
             s.strip()
             for s in re.split(r"[,;\n]+", str(merged.get("skills") or ""))
             if s.strip()
         ]
+        user_skill_set = {s.lower() for s in user_skills}
+        facts_blob = json.dumps(candidate_facts, ensure_ascii=False).lower()
+        gemini_skills = [
+            s.strip()
+            for s in re.split(r"[,;\n]+", parsed.skills or "")
+            if s.strip() and (s.strip().lower() in user_skill_set or s.strip().lower() in facts_blob)
+        ]
         preserved_skills = portfolio_extractor._merge_skills(gemini_skills, user_skills)
         final_resume["skills"] = ", ".join(preserved_skills) or final_resume["skills"]
-        if merged["experience"] and parsed.experience:
-            final_resume["experience"] = [item.model_dump() for item in parsed.experience]
-        if merged["projects"] and parsed.projects:
-            final_resume["projects"] = [item.model_dump() for item in parsed.projects]
-        if merged["education"] and parsed.education:
-            final_resume["education"] = [item.model_dump() for item in parsed.education]
+
+        # Fact-preservation guard on Experience, Projects, Education, Achievements
+        if merged["experience"]:
+            if parsed.experience and len(parsed.experience) == len(merged["experience"]):
+                reconciled_exp = []
+                for orig, ai_item in zip(merged["experience"], parsed.experience):
+                    reconciled_exp.append(
+                        {
+                            "company": orig.get("company") or ai_item.company,
+                            "role": orig.get("role") or ai_item.role,
+                            "period": orig.get("period") or ai_item.period,
+                            "desc": ai_item.desc.strip() or orig.get("desc") or "",
+                        }
+                    )
+                final_resume["experience"] = reconciled_exp
+                provenance["experience"] = "ai_refined"
+            elif parsed.experience:
+                # Filter only companies present in original merged experience
+                known_cos = {str(e.get("company") or "").strip().lower() for e in merged["experience"] if e.get("company")}
+                filtered_exp = [
+                    item.model_dump()
+                    for item in parsed.experience
+                    if not known_cos or item.company.strip().lower() in known_cos
+                ]
+                if filtered_exp:
+                    final_resume["experience"] = filtered_exp
+                    provenance["experience"] = "ai_refined"
+        else:
+            final_resume["experience"] = []
+
+        if merged["projects"]:
+            if parsed.projects:
+                known_p = {str(p.get("name") or "").strip().lower() for p in merged["projects"] if p.get("name")}
+                filtered_proj = [
+                    item.model_dump()
+                    for item in parsed.projects
+                    if not known_p or item.name.strip().lower() in known_p
+                ]
+                if filtered_proj:
+                    final_resume["projects"] = filtered_proj
+                    provenance["projects"] = "ai_refined"
+        else:
+            final_resume["projects"] = []
+
+        # Preserve factual education/achievements strictly if candidate provided none
+        if not merged["education"]:
+            final_resume["education"] = []
+        if not merged["achievements"]:
+            final_resume["achievements"] = []
+
         tailoring_highlights = parsed.tailoring_highlights[:5]
     except gemini_service._GeminiUnavailableError as exc:
         warnings.append(str(exc))
         final_resume, tailoring_highlights = _fallback_synthesize(
             merged, req.target_role, target_keywords, str(exc)
         )
+        final_resume["headline"] = final_resume.get("headline") or req.target_role.strip()
+        provenance["headline"] = "fallback"
+        provenance["summary"] = "fallback"
 
     if not final_resume.get("experience") and not final_resume.get("projects"):
         warnings.append(
             "No prior work experience or projects were supplied or extracted; add roles, internships, or GitHub links for a complete resume."
         )
+
+    missing_prompts = _compute_missing_info_prompts(final_resume)
 
     ats_eval = None
     if req.run_ats_check:
@@ -327,10 +529,13 @@ def generate_tailored_resume(
 
     return ResumeGenerateResponse(
         generated_resume=final_resume,
+        headline=str(final_resume.get("headline") or ""),
         recommended_theme=recommended_theme,
         tailoring_highlights=tailoring_highlights,
         extraction_sources=sources,
         ats_evaluation=ats_eval,
+        field_provenance=provenance,
+        missing_info_prompts=missing_prompts,
         source=source_used,  # type: ignore[arg-type]
         model_used=model_used,
         warnings=warnings,
