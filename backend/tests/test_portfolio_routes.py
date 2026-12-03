@@ -238,3 +238,90 @@ def test_nat64_ipv6_ssrf_and_generic_title_and_skill_alias_dedup() -> None:
 
     deduped = _merge_skills(["Apache Spark", "PostgreSQL"], ["Spark", "postgres", "FastAPI"])
     assert deduped == ["Apache Spark", "PostgreSQL", "FastAPI"]
+
+
+def test_github_languages_readme_contributions_retry_and_rate_limit() -> None:
+    import base64
+
+    calls: dict[str, int] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        calls[url] = calls.get(url, 0) + 1
+        if url == "https://api.github.com/users/richdev":
+            # First call simulates transient 503 to verify retry behavior
+            if calls[url] == 1:
+                return httpx.Response(503, text="Upstream busy")
+            return httpx.Response(
+                200,
+                headers={"x-ratelimit-remaining": "55"},
+                json={
+                    "login": "richdev",
+                    "name": "Richa Patel",
+                    "email": "richa@opensource.dev",
+                    "location": "Ahmedabad, India",
+                    "bio": "ML Engineer specializing in PyTorch and NLP.",
+                    "public_repos": 18,
+                    "followers": 120,
+                },
+            )
+        if "api.github.com/users/richdev/repos" in url:
+            return httpx.Response(
+                200,
+                json=[
+                    {
+                        "name": "ats-core",
+                        "html_url": "https://github.com/richdev/ats-core",
+                        "fork": False,
+                        "language": "Python",
+                        "topics": ["nlp", "scikit-learn"],
+                        "description": "Independent Python ATS analyzer.",
+                        "stargazers_count": 30,
+                    }
+                ],
+            )
+        if url == "https://api.github.com/repos/richdev/ats-core/languages":
+            return httpx.Response(200, json={"Python": 42000, "TypeScript": 15000})
+        if url == "https://api.github.com/repos/richdev/ats-core/readme":
+            md = "# ATS Core\n\n![badge](img.png)\n\nBuilt semantic ranking pipeline using scikit-learn and Docker containers for cloud deployments.\n"
+            return httpx.Response(200, json={"content": base64.b64encode(md.encode("utf-8")).decode("ascii")})
+        if "api.github.com/users/richdev/events/public" in url:
+            return httpx.Response(
+                200,
+                json=[
+                    {"type": "PushEvent"},
+                    {"type": "PullRequestEvent"},
+                    {"type": "PushEvent"},
+                ],
+            )
+        if url == "https://api.github.com/users/ratelimited":
+            return httpx.Response(403, headers={"x-ratelimit-remaining": "0", "x-ratelimit-reset": "9999999999"})
+        return httpx.Response(404)
+
+    mock_http = httpx.Client(transport=httpx.MockTransport(handler))
+    no_ai_settings = Settings(GEMINI_API_KEY="")
+
+    with patch("app.services.portfolio_extractor.socket.getaddrinfo", side_effect=_fake_public_dns):
+        res = extract_portfolio(
+            PortfolioExtractRequest(github="https://github.com/richdev", use_ai_refinement=False),
+            http_client=mock_http,
+            settings=no_ai_settings,
+        )
+        limited = extract_portfolio(
+            PortfolioExtractRequest(github="https://github.com/ratelimited", use_ai_refinement=False),
+            http_client=mock_http,
+            settings=no_ai_settings,
+        )
+
+    assert res.extracted.name == "Richa Patel"
+    assert res.extracted.email == "richa@opensource.dev"
+    assert res.extracted.github_stats is not None
+    assert res.extracted.github_stats.push_events == 2
+    assert res.extracted.github_stats.pr_events == 1
+    assert "TypeScript" in res.extracted.github_stats.top_languages
+    assert "Docker" in res.extracted.skills
+    assert "scikit-learn" in res.extracted.projects[0].readme_summary
+
+    assert limited.sources[0].status == "inaccessible"
+    assert len(limited.errors) == 1
+    assert "rate limit" in limited.errors[0].lower()
