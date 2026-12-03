@@ -41,10 +41,6 @@ class Settings(BaseSettings):
     GITHUB_TOKEN: str = ""
     RATE_LIMIT_ENABLED: bool = True
 
-    # Optional Adzuna Jobs API credentials for geo-specific hiring search (public job boards work without keys)
-    ADZUNA_APP_ID: str = ""
-    ADZUNA_APP_KEY: str = ""
-
     # Separate Admin Dashboard Authentication (never shared with Firebase user login)
     ADMIN_JWT_SECRET: str = ""
     ADMIN_JWT_EXPIRE_MINUTES: int = 480
