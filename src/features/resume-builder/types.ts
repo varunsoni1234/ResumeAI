@@ -23,6 +23,13 @@ export interface CertificationItem {
   year: string;
 }
 
+export interface AchievementItem {
+  title: string;
+  issuer: string;
+  year: string;
+  desc: string;
+}
+
 export interface LanguageItem {
   language: string;
   proficiency: string;
@@ -40,6 +47,7 @@ export interface ResumeData {
   portfolio: string;
   website: string;
   name: string;
+  headline?: string;
   email: string;
   phone: string;
   location: string;
@@ -49,6 +57,7 @@ export interface ResumeData {
   experience: ExperienceItem[];
   projects: ProjectItem[];
   certifications?: CertificationItem[];
+  achievements?: AchievementItem[];
   languages?: LanguageItem[];
   customSections?: CustomSectionItem[];
   sectionOrder?: string[];
@@ -79,4 +88,4 @@ export type ResumeTheme =
   | "ml-engineer"
   | "devops";
 
-export type ResumeListField = "education" | "experience" | "projects" | "certifications" | "languages";
+export type ResumeListField = "education" | "experience" | "projects" | "certifications" | "achievements" | "languages";
