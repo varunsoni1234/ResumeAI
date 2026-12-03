@@ -354,6 +354,20 @@ def _render_section_blocks(
         blocks.append(KeepTogether(items))
         return blocks
 
+    if section_key == "achievements" and data.get("achievements"):
+        items = _section_header_flowables("Achievements & Awards", spec, styles, col_width)
+        for ach in data["achievements"]:
+            line = f"•  <b>{_safe_text(ach['title'] or 'Achievement')}</b>"
+            if ach.get("issuer"):
+                line += f" — {_safe_text(ach['issuer'])}"
+            if ach.get("year"):
+                line += f" ({_safe_text(ach['year'])})"
+            items.append(Paragraph(line, styles["bullet"]))
+            if ach.get("desc"):
+                items.append(Paragraph(_safe_text(ach["desc"]), styles["muted"]))
+        blocks.append(KeepTogether(items))
+        return blocks
+
     if section_key == "languages" and data["languages"]:
         items = _section_header_flowables("Languages", spec, styles, col_width)
         if compact_sidebar:
