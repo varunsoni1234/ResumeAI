@@ -17,7 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { api, type ResumeGenerateResponse } from "@/lib/api";
 import type { ResumeData, ResumeTheme } from "@/features/resume-builder/types";
-import { themeMeta } from "@/features/resume-builder/data";
+import { themeMeta, createCleanUserResumeData, isSampleResumeData } from "@/features/resume-builder/data";
 
 interface AiResumeGeneratorModalProps {
   open: boolean;
@@ -33,25 +33,47 @@ export function AiResumeGeneratorModal({
   onApplyGenerated,
 }: AiResumeGeneratorModalProps) {
   const [targetRole, setTargetRole] = useState(
-    currentData.targetJobTitle || currentData.experience?.[0]?.role || ""
+    isSampleResumeData(currentData)
+      ? ""
+      : currentData.headline || currentData.targetJobTitle || currentData.experience?.[0]?.role || ""
   );
+  const [resumeType, setResumeType] = useState<
+    "job_specific" | "fresher" | "experienced" | "internship" | "general"
+  >("job_specific");
   const [tone, setTone] = useState<"technical" | "executive" | "fresher" | "academic">("technical");
   const [jobDescription, setJobDescription] = useState(currentData.targetJobDescription || "");
-  const [github, setGithub] = useState(currentData.github || "");
-  const [linkedin, setLinkedin] = useState(currentData.linkedin || "");
-  const [portfolio, setPortfolio] = useState(currentData.portfolio || "");
+  const [github, setGithub] = useState(isSampleResumeData(currentData) ? "" : currentData.github || "");
+  const [linkedin, setLinkedin] = useState(isSampleResumeData(currentData) ? "" : currentData.linkedin || "");
+  const [portfolio, setPortfolio] = useState(isSampleResumeData(currentData) ? "" : currentData.portfolio || "");
   const [pastedText, setPastedText] = useState("");
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<ResumeGenerateResponse | null>(null);
 
   useEffect(() => {
-    if (open) {
-      setTargetRole((prev) => prev || currentData.targetJobTitle || currentData.experience?.[0]?.role || "");
-      setJobDescription((prev) => prev || currentData.targetJobDescription || "");
+    if (!open) return;
+    const isSample = isSampleResumeData(currentData);
+    setTargetRole(
+      (prev) =>
+        prev ||
+        (isSample ? "" : currentData.headline || currentData.targetJobTitle || currentData.experience?.[0]?.role || "")
+    );
+    setJobDescription((prev) => prev || currentData.targetJobDescription || "");
+    if (!isSample) {
       setGithub((prev) => prev || currentData.github || "");
       setLinkedin((prev) => prev || currentData.linkedin || "");
       setPortfolio((prev) => prev || currentData.portfolio || "");
     }
+    api.getCandidateProfile?.()
+      .then((cp) => {
+        if (!cp) return;
+        setGithub((prev) => prev || cp.links?.github || "");
+        setLinkedin((prev) => prev || cp.links?.linkedin || "");
+        setPortfolio((prev) => prev || cp.links?.portfolio || "");
+        setTargetRole((prev) => prev || cp.headline || "");
+      })
+      .catch(() => {
+        // Ignore optional hydration errors in tests or offline state
+      });
   }, [open, currentData]);
 
   const handleGenerate = async () => {
@@ -62,20 +84,27 @@ export function AiResumeGeneratorModal({
 
     setLoading(true);
     try {
+      const sanitizedBase = isSampleResumeData(currentData)
+        ? {
+            ...createCleanUserResumeData(),
+            targetJobDescription: currentData.targetJobDescription || "",
+          }
+        : currentData;
       const resp = await api.generateResume({
         target_role: targetRole.trim(),
         job_description: jobDescription.trim() || undefined,
-        resume_data: currentData as unknown as Record<string, unknown>,
+        resume_data: sanitizedBase as unknown as Record<string, unknown>,
         github: github.trim() || undefined,
         linkedin: linkedin.trim() || undefined,
         portfolio: portfolio.trim() || undefined,
         pasted_text: pastedText.trim() || undefined,
+        resume_type: resumeType,
         tone,
         include_portfolio_extraction: true,
         run_ats_check: true,
       });
       setResult(resp);
-      toast.success("Job-specific resume synthesized! Review before applying.");
+      toast.success("Tailored resume synthesized! Review before applying.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to generate tailored resume.");
     } finally {
@@ -101,7 +130,7 @@ export function AiResumeGeneratorModal({
         </DialogHeader>
 
         <div className="space-y-4 py-2">
-          <div className="grid sm:grid-cols-3 gap-3">
+          <div className="grid sm:grid-cols-4 gap-3">
             <div className="sm:col-span-2 space-y-1">
               <Label className="text-xs">Target Job Title *</Label>
               <Input
@@ -110,6 +139,28 @@ export function AiResumeGeneratorModal({
                 onChange={(e) => setTargetRole(e.target.value)}
                 className="text-xs h-9"
               />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Resume Type</Label>
+              <Select
+                value={resumeType}
+                onValueChange={(v) => {
+                  const next = v as typeof resumeType;
+                  setResumeType(next);
+                  if (next === "fresher" || next === "internship") setTone("fresher");
+                }}
+              >
+                <SelectTrigger className="text-xs h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="job_specific">Job-Specific</SelectItem>
+                  <SelectItem value="fresher">Fresher</SelectItem>
+                  <SelectItem value="experienced">Experienced</SelectItem>
+                  <SelectItem value="internship">Internship</SelectItem>
+                  <SelectItem value="general">General</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Tone & Focus</Label>
@@ -121,10 +172,10 @@ export function AiResumeGeneratorModal({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="technical">Technical / Engineering</SelectItem>
-                  <SelectItem value="executive">Management / Executive</SelectItem>
-                  <SelectItem value="fresher">Fresher / Student</SelectItem>
-                  <SelectItem value="academic">Academic / Research</SelectItem>
+                  <SelectItem value="technical">Technical</SelectItem>
+                  <SelectItem value="executive">Executive</SelectItem>
+                  <SelectItem value="fresher">Fresher</SelectItem>
+                  <SelectItem value="academic">Academic</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -211,9 +262,17 @@ export function AiResumeGeneratorModal({
                   </Badge>
                 </div>
                 {result.ats_evaluation && (
-                  <div className="flex items-center gap-1.5 font-semibold text-foreground">
+                  <div className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground text-[11px]">
                     <Target className="h-3.5 w-3.5 text-primary" />
-                    Projected ATS Score: {result.ats_evaluation.overall_score}/100
+                    <span>
+                      ATS Compatibility: {result.ats_evaluation.overall_score}/100 (Quality{" "}
+                      {result.ats_evaluation.general_quality_score ?? result.ats_evaluation.overall_score} • Parse{" "}
+                      {result.ats_evaluation.parsing_compatibility_score ?? 100}
+                      {result.ats_evaluation.job_match_score != null
+                        ? ` • Match ${result.ats_evaluation.job_match_score}`
+                        : ""}
+                      )
+                    </span>
                   </div>
                 )}
               </div>
@@ -228,12 +287,40 @@ export function AiResumeGeneratorModal({
                 </div>
               )}
 
+              {(result.headline || result.generated_resume.headline) && (
+                <div className="p-2 rounded-xl bg-background/80 border border-border/70 text-[11px]">
+                  <span className="font-semibold text-foreground">Headline: </span>
+                  <span className="text-foreground/90">{result.headline || result.generated_resume.headline}</span>
+                </div>
+              )}
+
               <div className="p-2.5 rounded-xl bg-background/80 border border-border/70 space-y-1">
                 <span className="text-[11px] font-semibold text-foreground">Generated Summary Preview</span>
                 <p className="text-[11px] text-muted-foreground leading-relaxed">
                   {result.generated_resume.summary}
                 </p>
               </div>
+
+              {result.field_provenance && Object.keys(result.field_provenance).length > 0 && (
+                <div className="flex flex-wrap gap-1 text-[10px]">
+                  {Object.entries(result.field_provenance).map(([field, prov]) => (
+                    <Badge key={field} variant="secondary" className="text-[10px]">
+                      {field}: {prov}
+                    </Badge>
+                  ))}
+                </div>
+              )}
+
+              {result.missing_info_prompts && result.missing_info_prompts.length > 0 && (
+                <div className="rounded-lg bg-blue-500/10 border border-blue-500/25 p-2 space-y-1 text-[11px] text-blue-800 dark:text-blue-200">
+                  <div className="font-semibold">Missing Profile Details Recommended:</div>
+                  <ul className="list-disc pl-4 space-y-0.5">
+                    {result.missing_info_prompts.map((prompt, i) => (
+                      <li key={i}>{prompt}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
 
               {result.tailoring_highlights.length > 0 && (
                 <ul className="list-disc pl-4 space-y-0.5 text-[11px] text-muted-foreground">
