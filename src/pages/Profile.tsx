@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
-import { api } from "@/lib/api";
+import { api, type CandidateProfileRecord } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { toast } from "sonner";
@@ -20,6 +21,9 @@ import {
   ArrowRight,
   Sparkles,
   KeyRound,
+  Link2,
+  AlertCircle,
+  RefreshCw,
 } from "lucide-react";
 
 const AVATAR_PRESETS = [
@@ -42,6 +46,32 @@ const Profile = () => {
   const [savingPassword, setSavingPassword] = useState(false);
 
   const [resumeCount, setResumeCount] = useState<number | null>(null);
+  const [candidateProfile, setCandidateProfile] = useState<CandidateProfileRecord | null>(null);
+  const [cpHeadline, setCpHeadline] = useState("");
+  const [cpPhone, setCpPhone] = useState("");
+  const [cpLocation, setCpLocation] = useState("");
+  const [cpSummary, setCpSummary] = useState("");
+  const [cpSkillsText, setCpSkillsText] = useState("");
+  const [cpGithub, setCpGithub] = useState("");
+  const [cpLinkedin, setCpLinkedin] = useState("");
+  const [cpPortfolio, setCpPortfolio] = useState("");
+  const [cpWebsite, setCpWebsite] = useState("");
+  const [cpPastedText, setCpPastedText] = useState("");
+  const [savingCandidate, setSavingCandidate] = useState(false);
+  const [extractingCandidate, setExtractingCandidate] = useState(false);
+
+  const hydrateCandidateFields = (cp: CandidateProfileRecord) => {
+    setCandidateProfile(cp);
+    setCpHeadline(cp.headline || "");
+    setCpPhone(cp.phone || "");
+    setCpLocation(cp.location || "");
+    setCpSummary(cp.summary || "");
+    setCpSkillsText((cp.skills || []).join(", "));
+    setCpGithub(cp.links?.github || "");
+    setCpLinkedin(cp.links?.linkedin || "");
+    setCpPortfolio(cp.links?.portfolio || "");
+    setCpWebsite(cp.links?.website || "");
+  };
 
   useEffect(() => {
     if (user) {
@@ -55,8 +85,68 @@ const Profile = () => {
           .then((list) => setResumeCount(list.length))
           .catch(() => {});
       }
+      api
+        .getCandidateProfile()
+        .then(hydrateCandidateFields)
+        .catch(() => {});
     }
   }, [user, profile]);
+
+  const handleCandidateSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingCandidate(true);
+    try {
+      const skills = cpSkillsText
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const updated = await api.updateCandidateProfile({
+        full_name: fullName.trim() || undefined,
+        headline: cpHeadline.trim() || null,
+        email: user?.email || undefined,
+        phone: cpPhone.trim() || null,
+        location: cpLocation.trim() || null,
+        summary: cpSummary.trim() || null,
+        skills,
+        links: {
+          github: cpGithub.trim(),
+          linkedin: cpLinkedin.trim(),
+          portfolio: cpPortfolio.trim(),
+          website: cpWebsite.trim(),
+        },
+      });
+      hydrateCandidateFields(updated);
+      toast.success("Centralized Candidate Profile saved!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save candidate profile.");
+    } finally {
+      setSavingCandidate(false);
+    }
+  };
+
+  const handleCandidateExtract = async () => {
+    if (!cpGithub.trim() && !cpPortfolio.trim() && !cpWebsite.trim() && !cpLinkedin.trim() && !cpPastedText.trim()) {
+      toast.error("Enter a GitHub/Portfolio/Website URL or paste profile text first.");
+      return;
+    }
+    setExtractingCandidate(true);
+    try {
+      const updated = await api.extractCandidateProfile({
+        github: cpGithub.trim() || undefined,
+        linkedin: cpLinkedin.trim() || undefined,
+        portfolio: cpPortfolio.trim() || undefined,
+        website: cpWebsite.trim() || undefined,
+        pasted_text: cpPastedText.trim() || undefined,
+        overwrite_existing: false,
+      });
+      hydrateCandidateFields(updated);
+      toast.success("Extracted profile facts and safely merged without overwriting your entries!");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Extraction failed.");
+    } finally {
+      setExtractingCandidate(false);
+    }
+  };
 
   const handleProfileSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -269,6 +359,204 @@ const Profile = () => {
                     </>
                   )}
                 </Button>
+              </form>
+            </div>
+
+            <div className="glass-panel rounded-2xl p-6 space-y-5">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/80 pb-3">
+                <div className="flex items-center gap-2">
+                  <Link2 className="h-4 w-4 text-primary" />
+                  <h2 className="font-display font-semibold text-base text-foreground">
+                    Centralized Candidate Profile & Link Extraction
+                  </h2>
+                </div>
+                {candidateProfile && (
+                  <div className="flex flex-wrap gap-1.5 text-[10px]">
+                    <Badge variant="outline">{candidateProfile.projects.length} projects</Badge>
+                    <Badge variant="outline">{candidateProfile.experience.length} roles</Badge>
+                    <Badge variant="outline">{candidateProfile.education.length} education</Badge>
+                  </div>
+                )}
+              </div>
+
+              {candidateProfile?.missing_fields && candidateProfile.missing_fields.length > 0 && (
+                <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-1.5 text-xs">
+                  <div className="flex items-center gap-1.5 font-semibold text-amber-700 dark:text-amber-300">
+                    <AlertCircle className="h-3.5 w-3.5" />
+                    Missing Profile Details (never fabricated — please complete)
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {candidateProfile.missing_fields.map((mf) => (
+                      <Badge key={mf.field} variant="outline" className="text-[10px] border-amber-500/40">
+                        {mf.label}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              <form onSubmit={handleCandidateSave} className="space-y-4">
+                <div className="grid sm:grid-cols-3 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="cp_headline" className="text-xs font-medium">
+                      Professional Headline
+                    </Label>
+                    <Input
+                      id="cp_headline"
+                      placeholder="e.g. Full-Stack Python & React Engineer"
+                      value={cpHeadline}
+                      onChange={(e) => setCpHeadline(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="cp_phone" className="text-xs font-medium">
+                      Phone Number
+                    </Label>
+                    <Input
+                      id="cp_phone"
+                      placeholder="+1 (555) 000-0000"
+                      value={cpPhone}
+                      onChange={(e) => setCpPhone(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="cp_location" className="text-xs font-medium">
+                      Location
+                    </Label>
+                    <Input
+                      id="cp_location"
+                      placeholder="City, Country"
+                      value={cpLocation}
+                      onChange={(e) => setCpLocation(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <Label htmlFor="cp_github" className="text-xs font-medium">
+                      GitHub Profile URL
+                    </Label>
+                    <Input
+                      id="cp_github"
+                      placeholder="https://github.com/username"
+                      value={cpGithub}
+                      onChange={(e) => setCpGithub(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="cp_portfolio" className="text-xs font-medium">
+                      Portfolio Website URL
+                    </Label>
+                    <Input
+                      id="cp_portfolio"
+                      placeholder="https://yourportfolio.dev"
+                      value={cpPortfolio}
+                      onChange={(e) => setCpPortfolio(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="cp_linkedin" className="text-xs font-medium">
+                      LinkedIn URL (Permitted Only)
+                    </Label>
+                    <Input
+                      id="cp_linkedin"
+                      placeholder="https://linkedin.com/in/username"
+                      value={cpLinkedin}
+                      onChange={(e) => setCpLinkedin(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <Label htmlFor="cp_website" className="text-xs font-medium">
+                      Personal Website / Blog
+                    </Label>
+                    <Input
+                      id="cp_website"
+                      placeholder="https://blog.example.com"
+                      value={cpWebsite}
+                      onChange={(e) => setCpWebsite(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="cp_skills" className="text-xs font-medium">
+                    Verified Technical & Core Skills (comma-separated)
+                  </Label>
+                  <Input
+                    id="cp_skills"
+                    placeholder="Python, FastAPI, React, TypeScript, PostgreSQL"
+                    value={cpSkillsText}
+                    onChange={(e) => setCpSkillsText(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="cp_summary" className="text-xs font-medium">
+                    Career Summary
+                  </Label>
+                  <Textarea
+                    id="cp_summary"
+                    rows={3}
+                    placeholder="Concise summary of your experience, domain focus, and core strengths..."
+                    value={cpSummary}
+                    onChange={(e) => setCpSummary(e.target.value)}
+                  />
+                </div>
+
+                <div className="space-y-1">
+                  <Label htmlFor="cp_pasted" className="text-xs font-medium">
+                    Optional Pasted Profile / LinkedIn About & Experience Text
+                  </Label>
+                  <Textarea
+                    id="cp_pasted"
+                    rows={2}
+                    placeholder="Paste LinkedIn About/Experience or raw bio text to merge verified facts safely..."
+                    value={cpPastedText}
+                    onChange={(e) => setCpPastedText(e.target.value)}
+                  />
+                </div>
+
+                {candidateProfile?.field_sources && Object.keys(candidateProfile.field_sources).length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 text-[10px]">
+                    {Object.entries(candidateProfile.field_sources).map(([field, source]) => (
+                      <Badge key={field} variant="secondary" className="text-[10px]">
+                        {field}: {source}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <Button type="submit" disabled={savingCandidate} className="gap-2 rounded-xl">
+                    {savingCandidate ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" /> Saving Candidate Profile...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-4 w-4" /> Save Candidate Profile
+                      </>
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={extractingCandidate}
+                    onClick={() => void handleCandidateExtract()}
+                    className="gap-2 rounded-xl"
+                  >
+                    {extractingCandidate ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" /> Extracting...
+                      </>
+                    ) : (
+                      <>
+                        <RefreshCw className="h-4 w-4 text-primary" /> Extract & Merge from Links
+                      </>
+                    )}
+                  </Button>
+                </div>
               </form>
             </div>
 
