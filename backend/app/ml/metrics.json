@@ -1,0 +1,32 @@
+{
+  "dataset_name": "ResumeAI Curated Multi-Domain ATS Benchmark Dataset",
+  "dataset_disclosure": "Evaluated on an inspectable 60-pair multi-domain resume/JD benchmark dataset (12 domains x aligned/partial/mismatch/stuffed cases), not proprietary employer hiring outcomes.",
+  "dataset_rows": 60,
+  "train_rows": 48,
+  "holdout_rows": 12,
+  "feature_names": [
+    "tfidf_cosine",
+    "lsa_semantic_cosine",
+    "jd_skill_coverage",
+    "lexical_overlap_ratio",
+    "action_verb_ratio",
+    "metrics_ratio",
+    "length_adequacy",
+    "repetition_penalty"
+  ],
+  "classifier_algorithm": "StandardScaler + LogisticRegression (multiclass)",
+  "regressor_algorithm": "StandardScaler + Ridge Regression",
+  "semantic_embedding": "TF-IDF + TruncatedSVD (Latent Semantic Analysis)",
+  "cv_folds": 5,
+  "cv_accuracy_mean": 0.7489,
+  "cv_accuracy_std": 0.0552,
+  "cv_f1_macro_mean": 0.707,
+  "cv_mae_mean": 11.22,
+  "cv_rmse_mean": 14.354,
+  "holdout_accuracy": 0.8333,
+  "holdout_f1_macro": 0.811,
+  "holdout_mae": 10.411,
+  "holdout_rmse": 14.349,
+  "holdout_r2": 0.6888,
+  "trained_at": "2026-12-03T10:36:42.068812+00:00"
+}
