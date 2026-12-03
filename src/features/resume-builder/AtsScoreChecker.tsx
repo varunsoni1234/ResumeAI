@@ -57,6 +57,31 @@ const WEIGHT_LABELS: { key: keyof AtsWeightsConfig; label: string }[] = [
   { key: "structure_readability", label: "Structure" },
 ];
 
+const GENERIC_ROLE_PLACEHOLDERS = new Set([
+  "experience",
+  "work experience",
+  "professional experience",
+  "projects",
+  "personal projects",
+  "education",
+  "skills",
+  "summary",
+  "profile",
+]);
+
+const cleanNonPlaceholderRole = (raw?: string | null): string | undefined => {
+  const trimmed = (raw || "").trim();
+  if (!trimmed || GENERIC_ROLE_PLACEHOLDERS.has(trimmed.toLowerCase())) {
+    return undefined;
+  }
+  return trimmed;
+};
+
+const resolveTargetRoleHint = (resumeData: ResumeData): string | undefined =>
+  cleanNonPlaceholderRole(resumeData.headline) ||
+  cleanNonPlaceholderRole(resumeData.targetJobTitle) ||
+  cleanNonPlaceholderRole(resumeData.experience?.[0]?.role);
+
 export const AtsScoreChecker = ({ data, resumeId, onUpdateField, onApplyParsedResume }: AtsScoreCheckerProps) => {
   const { user } = useAuth();
   const [result, setResult] = useState<AtsEvaluateResponse | null>(null);
@@ -80,7 +105,7 @@ export const AtsScoreChecker = ({ data, resumeId, onUpdateField, onApplyParsedRe
         const res = await api.atsEvaluate({
           resume_id: resumeId || null,
           resume_data: data as unknown as Record<string, unknown>,
-          target_role: data.headline || data.targetJobTitle || data.experience?.[0]?.role || null,
+          target_role: resolveTargetRoleHint(data) || null,
           job_description: data.targetJobDescription || null,
           weights: useCustomWeights ? weights : undefined,
           save_history: saveHistory,
@@ -122,7 +147,7 @@ export const AtsScoreChecker = ({ data, resumeId, onUpdateField, onApplyParsedRe
     setErrorMsg(null);
     try {
       const parsed = await api.parseResumeFile(file, {
-        target_role: data.headline || data.targetJobTitle || data.experience?.[0]?.role || undefined,
+        target_role: resolveTargetRoleHint(data),
         job_description: data.targetJobDescription || undefined,
         run_ats_check: true,
       });
