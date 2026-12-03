@@ -1,0 +1,357 @@
+================================================================================
+RESUMEAI — TECHNOLOGY STACK & ARCHITECTURE DOCUMENTATION
+================================================================================
+Generated from repository inspection & verified package metadata
+Repository: ResumeAI (c:\resume-ai-project)
+
+================================================================================
+A. FRONTEND
+================================================================================
+- Frontend Framework & Version : React 18.3.1 (with React DOM 18.3.1)
+- Programming Language         : TypeScript 5.8.3
+- Build Tool & Bundler         : Vite 5.4.19 (with @vitejs/plugin-react-swc 3.11.0)
+- Styling Framework            : Tailwind CSS 3.4.17, PostCSS 8.5.6, Autoprefixer 10.4.21,
+                                 tailwindcss-animate 1.0.7, clsx 2.1.1, tailwind-merge 2.6.0,
+                                 class-variance-authority 0.7.1
+- UI Component Libraries       : Radix UI primitives (@radix-ui/react-dialog 1.1.14,
+                                 @radix-ui/react-dropdown-menu 2.1.15, @radix-ui/react-tabs 1.1.12,
+                                 @radix-ui/react-toast 1.2.14, @radix-ui/react-select 2.2.5,
+                                 @radix-ui/react-tooltip 1.2.7), Lucide React 0.462.0 icons,
+                                 Sonner 1.7.4 toasts, Recharts 2.15.4 charts
+- Routing Library              : React Router DOM 6.30.1 (BrowserRouter with route guards:
+                                 PublicOnlyRoute, ProtectedRoute, ActiveUserRoute,
+                                 AdminPublicOnlyRoute, AdminProtectedRoute)
+- State Management Approach    : React Context API (AuthContext, AdminAuthContext, ThemeContext)
+                                 combined with TanStack React Query 5.83.0 and component state
+- Important Frontend Packages  : Firebase Web SDK (firebase 13.4.0), React Hook Form 7.61.1,
+                                 @hookform/resolvers 3.10.0, Zod 3.25.76, jsPDF 4.2.0,
+                                 html-to-image 1.11.13, html2canvas 1.4.1, Vitest 3.2.4
+- Frontend Pages / Routes      : "/", "/login", "/signup", "/forgot-password", "/dashboard",
+                                 "/themes", "/builder", "/profile", "/contact",
+                                 "/admin/login", "/admin"
+- Frontend Hosting Platform    : Vercel (configured in vercel.json with SPA rewrites and security
+                                 headers; Netlify SPA redirect fallback also present in netlify.toml)
+- Frontend Deployment URL      : Not verified (requires interactive Vercel account authentication)
+
+================================================================================
+B. BACKEND
+================================================================================
+- Backend Framework & Version  : FastAPI 0.165.0 (running on Uvicorn 0.55.0 / Starlette 1.10.0)
+- Programming Language         : Python 3.11.1
+- API Architecture             : RESTful HTTP+JSON API under prefix "/api/v1"
+                                 Route modules:
+                                   * /api/v1/health
+                                   * /api/v1/auth
+                                   * /api/v1/profile
+                                   * /api/v1/resumes
+                                   * /api/v1/ai
+                                   * /api/v1/ats
+                                   * /api/v1/portfolio
+                                   * /api/v1/export
+                                   * /api/v1/admin
+                                   * /api/v1/contact
+- Important Backend Libraries  : SQLAlchemy 2.1.9, psycopg[binary] 3.3.9, Alembic 1.20.1,
+                                 Pydantic 2.14.4, pydantic-settings 2.16.3, email-validator 2.4.0,
+                                 httpx 0.28.1, BeautifulSoup4 4.15.0, lxml 6.2.1,
+                                 python-multipart 0.0.34, python-dotenv 1.2.4, pytest 9.2.0
+- AI / Gemini Integration      : google-genai 3.7.0 SDK (app/services/gemini_service.py)
+- GitHub Extraction            : GitHub REST API via httpx 0.28.1 (public repositories,
+                                 languages, topics, READMEs, profile metadata) + SSRF URL checks
+- Portfolio / LinkedIn Parser  : httpx 0.28.1 + BeautifulSoup4 4.15.0 + lxml 6.2.1 for public
+                                 portfolio HTML pages; user-supplied LinkedIn pasted text or
+                                 structured text parsing only (no unauthorized scraping)
+- NLP & ML Libraries (ATS)     : scikit-learn 1.9.1, scipy 1.17.1, numpy 2.4.6, joblib 1.6.0,
+                                 nltk 3.10.4
+- PDF / DOCX Processing        : ReportLab 5.1.3 (vector PDF export engine),
+                                 python-docx 1.2.0 (structured DOCX generation & parsing),
+                                 pypdf 7.2.0 (uploaded PDF resume parsing), Pillow 13.0.0
+- Security / Auth Libraries    : firebase_admin 7.8.0, google-auth 2.63.1,
+                                 PyJWT 2.15.1, bcrypt 5.1.0, sliding-window rate limiter
+- Backend Hosting Platform     : Render Web Service (configured via render.yaml)
+- Backend Deployment URL       : Not verified (requires interactive Render account authentication)
+
+================================================================================
+C. DATABASE AND AUTHENTICATION
+================================================================================
+- Actual Database Technology   : PostgreSQL managed on Supabase (production)
+                                 Accessed via SQLAlchemy 2.1.9 ORM + psycopg 3.3.9 driver
+                                 Schema managed by Alembic 1.20.1 migrations:
+                                   * 0001_initial_schema.py
+                                   * 0002_user_app_theme.py
+                                   * 0003_nullable_ats_resume_id.py
+                                   * 0004_admin_accounts.py
+                                   * 0005_candidate_profiles.py
+                                 (Note: SQLite is used only in isolated test suites, not prod.)
+- Database Type & Tables       : Relational SQL database with 6 tables:
+                                   1. users               (account profile, firebase_uid, role,
+                                                           app_theme, is_active status)
+                                   2. candidate_profiles  (canonical candidate profile & field
+                                                           provenance tracking)
+                                   3. resumes             (saved resumes, theme, JSON resume data,
+                                                           custom styling, target_role, ats score)
+                                   4. ats_evaluations     (ATS evaluation history & score snapshots)
+                                   5. contact_submissions (feedback, bug reports & support entries)
+                                   6. admin_accounts      (separate admin operator credentials)
+- Firebase Services Used       : Firebase Authentication ONLY:
+                                   * Frontend Web SDK (firebase/app, firebase/auth): Email/Password
+                                     sign-up/sign-in, Google OAuth popup (GoogleAuthProvider),
+                                     password reset emails, ID token retrieval.
+                                   * Backend Firebase Admin SDK / Google public certificate
+                                     verifier: verifies Bearer ID tokens server-side.
+                                 (Firestore / Firebase Storage are NOT used as primary app DB.)
+- Authentication Method        : Dual isolated authentication architecture:
+                                   * End Users: Firebase ID Bearer tokens verified on FastAPI
+                                     via firebase_admin or google.oauth2.id_token, auto-linking
+                                     to the PostgreSQL users table.
+                                   * Administrators: Independent backend credential verification
+                                     (bcrypt 5.1.0 password hashes + PyJWT 2.15.1 HS256 tokens
+                                     under ADMIN_JWT_SECRET) so Firebase user sessions never
+                                     grant admin privileges.
+- Authorization & Isolation    : All user resources (resumes, candidate profiles, ATS history)
+                                 are scoped strictly to authenticated user.id with server-side
+                                 ownership checks and inactive-account enforcement (is_active).
+                                 Public HTML/portfolio extraction enforces SSRF host/private-IP
+                                 blocks; uploaded files enforce 5 MB size and MIME/extension limits.
+
+================================================================================
+D. AI AND MACHINE LEARNING
+================================================================================
+- Gemini Integration           : Official google-genai 3.7.0 Python SDK executed strictly
+                                 backend-side (app/services/gemini_service.py):
+                                   * Configured primary model: gemini-3.5-flash-lite
+                                   * Fallback model chain    : gemini-3.5-flash-lite,
+                                                               gemini-3.5-flash,
+                                                               gemini-3.1-flash-lite
+                                   * Tasks: summary generation, bullet enhancement, structured
+                                     full-resume drafting, JD requirement synthesis, and AI
+                                     refinement of extracted portfolio/GitHub content with
+                                     strict Pydantic output schema validation and deterministic
+                                     non-blocking fallback when quota/network fails.
+- ATS Scoring Implementation   : Independent Python NLP & ML ATS Engine (app/services/ats_engine.py).
+                                 Numerical scores NEVER come from Gemini LLM output.
+                                 Produces three separated metrics plus an overall weighted score:
+                                   1. general_quality_score       (JD-independent draft strength)
+                                   2. parsing_compatibility_score (contact, section integrity,
+                                                                   length, anti-stuffing)
+                                   3. job_match_score             (computed only when a target JD
+                                                                   is provided)
+- NLP Techniques Implemented   : * scikit-learn TfidfVectorizer (unigram/bigram TF-IDF cosine
+                                   similarity across resume sections & job descriptions)
+                                 * scikit-learn TruncatedSVD (Latent Semantic Analysis semantic
+                                   embedding similarity)
+                                 * nltk 3.10.4 stopwords & WordNetLemmatizer (graceful regex/
+                                   vocabulary fallback if corpora are unavailable)
+                                 * Boundary-safe regex matching for skills taxonomy, action verbs,
+                                   quantified impact metrics, email/phone validation, and
+                                   anti-keyword-stuffing repetition penalties
+- Trained ML Models vs Rules   : * Rule-Based + Statistical NLP Components:
+                                   - Weighted 6-category scoring rubric (keyword matching,
+                                     JD relevance, skills depth, experience/project impact,
+                                     education/credentials, structure/readability)
+                                   - Required vs preferred skill extraction from JD text
+                                   - Anti-stuffing frequency penalty & formatting diagnostics
+                                 * Trained scikit-learn ML Models (backend/app/ml/ats_model.joblib
+                                   via train_ats_model.py):
+                                   - Classifier: StandardScaler + LogisticRegression (multiclass
+                                     readiness band estimation)
+                                   - Regressor : StandardScaler + Ridge Regression (calibrated
+                                     alignment score prediction)
+                                   - Semantic Embedding: TF-IDF + TruncatedSVD
+                                   - Benchmark Dataset: ats_benchmark_dataset.csv (60 curated
+                                     multi-domain resume/JD pairs across 12 domains; 48 train /
+                                     12 holdout; disclosed metrics in app/ml/metrics.json:
+                                     5-fold CV accuracy 0.7489, holdout accuracy 0.8333,
+                                     holdout MAE 10.411, holdout R2 0.6888 — calibrated against
+                                     benchmark pairs, not employer hiring outcomes).
+
+================================================================================
+E. APIS AND EXTERNAL SERVICES
+================================================================================
+1. GitHub REST API             : Public HTTP API fetched from backend via httpx for user
+                                 profiles, repositories, languages, topics, and README files
+                                 (optional GITHUB_TOKEN increases rate limits).
+2. Google Gemini API           : Accessed from backend via google-genai SDK using GEMINI_API_KEY
+                                 (key never exposed to frontend or git).
+3. Google Firebase Auth        : Client authentication via Firebase Web SDK + backend ID token
+                                 verification via Firebase Admin SDK / Google public certs.
+4. Supabase PostgreSQL         : Managed PostgreSQL database storing relational user, profile,
+                                 resume, ATS history, feedback, and admin tables.
+5. Public Web Portfolio HTTP   : Safe backend httpx + BeautifulSoup4 fetcher for user-supplied
+                                 public portfolio/personal website URLs (SSRF-protected against
+                                 localhost, link-local, metadata, and private IP ranges).
+6. LinkedIn Profile Input      : Strict permitted-only handling (supports user-pasted profile
+                                 text or accessible public metadata without automated scraping).
+
+================================================================================
+F. DEPLOYMENT AND CONFIGURATION
+================================================================================
+- Frontend Hosting             : Vercel (configured in vercel.json)
+                                   * Framework Preset : Vite
+                                   * Build Command    : npm run build
+                                   * Output Directory : dist
+                                   * SPA Rewrite      : "/(.*)" -> "/index.html"
+- Backend Hosting              : Render (configured in render.yaml)
+                                   * Service Type     : Python Web Service (rootDir: backend)
+                                   * Build Command    : pip install -r requirements.txt &&
+                                                        python -m nltk.downloader stopwords
+                                                        wordnet omw-1.4
+                                   * Start Command    : alembic upgrade head && uvicorn app.main:app
+                                                        --host 0.0.0.0 --port $PORT
+                                   * Health Check     : /api/v1/health
+- Environment Variables        : (Variable NAMES only — NO values or secrets included)
+  Frontend (.env / Vercel):
+    - VITE_API_BASE_URL
+    - VITE_FIREBASE_API_KEY
+    - VITE_FIREBASE_AUTH_DOMAIN
+    - VITE_FIREBASE_PROJECT_ID
+    - VITE_FIREBASE_STORAGE_BUCKET
+    - VITE_FIREBASE_MESSAGING_SENDER_ID
+    - VITE_FIREBASE_APP_ID
+  Backend (backend/.env / Render):
+    - PYTHON_VERSION
+    - APP_NAME
+    - ENVIRONMENT
+    - API_V1_PREFIX
+    - CORS_ORIGINS
+    - CORS_ORIGIN_REGEX
+    - DATABASE_URL
+    - DIRECT_URL
+    - FIREBASE_PROJECT_ID
+    - FIREBASE_CREDENTIALS_PATH
+    - FIREBASE_CREDENTIALS_JSON
+    - GEMINI_API_KEY
+    - GEMINI_MODEL
+    - GEMINI_FALLBACK_MODELS
+    - GEMINI_TIMEOUT_SECONDS
+    - GITHUB_TOKEN
+    - RATE_LIMIT_ENABLED
+    - ADMIN_JWT_SECRET
+    - ADMIN_JWT_EXPIRE_MINUTES
+    - INITIAL_ADMIN_ID
+    - INITIAL_ADMIN_PASSWORD
+- Production API Connection    : Frontend reads VITE_API_BASE_URL from environment at build
+                                 time (falling back to http://localhost:8000/api/v1 only in local
+                                 dev) and sends Bearer Firebase ID tokens or Admin JWTs over HTTPS.
+- CORS Configuration           : Backend FastAPI CORSMiddleware reads comma-separated CORS_ORIGINS
+                                 and optional CORS_ORIGIN_REGEX (supporting Vercel production
+                                 domains and preview deployment URLs) with allow_credentials=True.
+- Deployment Architecture      : Decoupled static React SPA (Vercel CDN) -> Stateless FastAPI
+                                 REST API (Render Web Service) -> Managed PostgreSQL (Supabase),
+                                 with Firebase Auth verifying user identity across both tiers.
+
+================================================================================
+G. PROJECT ARCHITECTURE
+================================================================================
+  +-----------------------+
+  |   User Web Browser    |
+  | (React SPA + Firebase |
+  |   Web SDK + jsPDF /   |
+  |    html-to-image)     |
+  +-----------+-----------+
+              |
+              | HTTPS (Static Assets & SPA Routing)
+              v
+  +-----------------------+        Firebase Auth (Email/Google OAuth)
+  |   Vercel Frontend     +<----------------------------------------+
+  |  (React 18 + Vite 5   |                                         |
+  |  + Tailwind + Radix)  |                                         v
+  +-----------+-----------+                             +-----------------------+
+              |                                         |   Firebase Services   |
+              | HTTPS REST (/api/v1/*)                  | (Auth + Token Certs)  |
+              | Authorization: Bearer <ID Token / JWT>  +-----------+-----------+
+              v                                                     ^
+  +-----------------------+     Verify Firebase ID Token            |
+  |    Render Backend     +-----------------------------------------+
+  |   FastAPI + Uvicorn   |
+  |     (Python 3.11)     |
+  +--+----+----+-----+----+
+     |    |    |     |
+     |    |    |     +---------------------------+
+     |    |    |                                 |
+     |    |    +------------------+              |
+     |    v                       v              v
+  +--+--------------+   +---------+----+   +-----+--------------------+   +--------------------+
+  | Supabase        |   | Google       |   | Portfolio & GitHub       |   | Independent Python |
+  | PostgreSQL DB   |   | Gemini API   |   | Extractor                |   | ATS & Export Engine|
+  | (SQLAlchemy 2 + |   | (google-genai|   | (GitHub REST + SSRF-safe |   | (TF-IDF, LSA, NLTK,|
+  | Alembic + 6 tbl)|   | flash-lite)  |   | HTML/LinkedIn Text)      |   | sklearn + ReportLab|
+  +-----------------+   +--------------+   +--------------------------+   | + python-docx)     |
+                                                                          +--------------------+
+
+================================================================================
+H. DEPENDENCIES AND VERSIONS (VERIFIED FROM INSTALLED ENVIRONMENT)
+================================================================================
+Runtime Tools:
+- Node.js                 : v22.19.0
+- Python (.venv)          : 3.11.1
+
+Verified Frontend Dependencies (installed in node_modules):
+- react                   : 18.3.1
+- react-dom               : 18.3.1
+- react-router-dom        : 6.30.1
+- typescript              : 5.8.3
+- vite                    : 5.4.19
+- @vitejs/plugin-react-swc: 3.11.0
+- tailwindcss             : 3.4.17
+- tailwindcss-animate     : 1.0.7
+- postcss                 : 8.5.6
+- autoprefixer            : 10.4.21
+- firebase                : 13.4.0
+- @tanstack/react-query   : 5.83.0
+- react-hook-form         : 7.61.1
+- @hookform/resolvers     : 3.10.0
+- zod                     : 3.25.76
+- lucide-react            : 0.462.0
+- recharts                : 2.15.4
+- sonner                  : 1.7.4
+- @radix-ui/react-dialog  : 1.1.14
+- @radix-ui/react-dropdown-menu : 2.1.15
+- @radix-ui/react-tabs    : 1.1.12
+- @radix-ui/react-toast   : 1.2.14
+- @radix-ui/react-select  : 2.2.5
+- @radix-ui/react-tooltip : 1.2.7
+- class-variance-authority: 0.7.1
+- clsx                    : 2.1.1
+- tailwind-merge          : 2.6.0
+- html-to-image           : 1.11.13
+- html2canvas             : 1.4.1
+- jspdf                   : 4.2.0
+- vitest                  : 3.2.4
+- eslint                  : 9.32.0
+
+Verified Backend Dependencies (installed in backend/.venv):
+- fastapi                 : 0.165.0
+- uvicorn                 : 0.55.0
+- starlette               : 1.10.0
+- SQLAlchemy              : 2.1.9
+- psycopg                 : 3.3.9
+- psycopg-binary          : 3.3.9
+- alembic                 : 1.20.1
+- pydantic                : 2.14.4
+- pydantic-settings       : 2.16.3
+- email-validator         : 2.4.0
+- firebase_admin          : 7.8.0
+- google-auth             : 2.63.1
+- google-genai            : 3.7.0
+- scikit-learn            : 1.9.1
+- scipy                   : 1.17.1
+- numpy                   : 2.4.6
+- joblib                  : 1.6.0
+- nltk                    : 3.10.4
+- beautifulsoup4          : 4.15.0
+- lxml                    : 6.2.1
+- reportlab               : 5.1.3
+- python-docx             : 1.2.0
+- pypdf                   : 7.2.0
+- pillow                  : 13.0.0
+- python-multipart        : 0.0.34
+- PyJWT                   : 2.15.1
+- bcrypt                  : 5.1.0
+- httpx                   : 0.28.1
+- PyYAML                  : 6.0.4
+- python-dotenv           : 1.2.4
+- pytest                  : 9.2.0
+
+================================================================================
+END OF DOCUMENTATION
+================================================================================
