@@ -1,4 +1,5 @@
 import html2canvas from "html2canvas";
+import { toCanvas } from "html-to-image";
 import { jsPDF } from "jspdf";
 import { toast } from "sonner";
 import { api, type ResumeExportPayload } from "@/lib/api";
@@ -117,27 +118,47 @@ export const useResumeExport = () => {
       }
     }
 
+    const host = document.createElement("div");
+    host.style.position = "fixed";
+    host.style.left = "-12000px";
+    host.style.top = "0";
+    host.style.width = `${widthPx}px`;
+    host.style.background = "#ffffff";
+    host.style.pointerEvents = "none";
+    host.style.zIndex = "-1";
+
     const clone = el.cloneNode(true) as HTMLElement;
+    clone.removeAttribute("id");
+    clone.style.position = "relative";
+    clone.style.left = "0";
+    clone.style.top = "0";
     clone.style.width = `${widthPx}px`;
     clone.style.maxWidth = `${widthPx}px`;
     clone.style.minWidth = `${widthPx}px`;
     clone.style.minHeight = `${A4_HEIGHT_PX}px`;
     clone.style.transform = "none";
-    clone.style.position = "fixed";
-    clone.style.left = "-12000px";
-    clone.style.top = "0";
     clone.style.background = "#ffffff";
     clone.style.boxShadow = "none";
     clone.style.borderRadius = "0";
-    clone.style.letterSpacing = "normal";
+    clone.style.margin = "0";
     clone.style.wordSpacing = "normal";
-    clone.style.zIndex = "-1";
+    clone.style.fontVariantLigatures = "none";
+    clone.style.fontKerning = "normal";
+
+    // Prevent Tailwind's global h1-h6 font-display rule from overriding resume template fonts
+    clone.querySelectorAll("h1, h2, h3, h4, h5, h6").forEach((heading) => {
+      const hEl = heading as HTMLElement;
+      if (!hEl.style.fontFamily) {
+        hEl.style.fontFamily = "inherit";
+      }
+    });
 
     clone
       .querySelectorAll(".no-export, .page-break-overlay, .page-break-guide")
       .forEach((guide) => guide.remove());
 
-    document.body.appendChild(clone);
+    host.appendChild(clone);
+    document.body.appendChild(host);
 
     try {
       let naturalHeight = Math.ceil(clone.scrollHeight);
@@ -172,23 +193,47 @@ export const useResumeExport = () => {
       });
 
       const totalHeightPx = Math.max(A4_HEIGHT_PX, Math.ceil(clone.scrollHeight));
-      const scaleFactor = 4; // Ultra-sharp 288 DPI rendering matching A4 595x842 1:1
+      const requestedScale = 3; // Crisp 216 DPI native browser compositor rendering
 
-      const canvas = await html2canvas(clone, {
-        scale: scaleFactor,
-        useCORS: true,
-        backgroundColor: "#ffffff",
-        logging: false,
-        width: widthPx,
-        height: totalHeightPx,
-        windowWidth: widthPx,
-        windowHeight: totalHeightPx,
-      });
+      let canvas: HTMLCanvasElement;
+      try {
+        canvas = await toCanvas(clone, {
+          width: widthPx,
+          height: totalHeightPx,
+          pixelRatio: requestedScale,
+          backgroundColor: "#ffffff",
+          cacheBust: false,
+          skipAutoScale: true,
+        });
+      } catch {
+        try {
+          canvas = await toCanvas(clone, {
+            width: widthPx,
+            height: totalHeightPx,
+            pixelRatio: requestedScale,
+            backgroundColor: "#ffffff",
+            skipFonts: true,
+            skipAutoScale: true,
+          });
+        } catch {
+          canvas = await html2canvas(clone, {
+            scale: requestedScale,
+            useCORS: true,
+            backgroundColor: "#ffffff",
+            logging: false,
+            width: widthPx,
+            height: totalHeightPx,
+            windowWidth: widthPx,
+            windowHeight: totalHeightPx,
+          });
+        }
+      }
 
+      const scaleFactor = canvas.width > 0 ? canvas.width / widthPx : requestedScale;
       return { canvas, blocks, naturalHeight, totalHeightPx, scaleFactor };
     } finally {
-      if (clone.parentNode) {
-        clone.parentNode.removeChild(clone);
+      if (host.parentNode) {
+        host.parentNode.removeChild(host);
       }
     }
   };
@@ -240,7 +285,7 @@ export const useResumeExport = () => {
       }
 
       const pageImgData = pageCanvas.toDataURL("image/png");
-      pdf.addImage(pageImgData, "PNG", 0, 0, pdfWidthMm, pdfHeightMm, undefined, "SLOW");
+      pdf.addImage(pageImgData, "PNG", 0, 0, pdfWidthMm, pdfHeightMm, undefined, "FAST");
     });
 
     pdf.save(filename);
@@ -268,11 +313,13 @@ export const useResumeExport = () => {
     if (ctx) {
       ctx.fillStyle = "#ffffff";
       ctx.fillRect(0, 0, jpegCanvas.width, jpegCanvas.height);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
       ctx.drawImage(canvas, 0, 0);
     }
     const link = document.createElement("a");
     link.download = filename;
-    link.href = (ctx ? jpegCanvas : canvas).toDataURL("image/jpeg", 0.95);
+    link.href = (ctx ? jpegCanvas : canvas).toDataURL("image/jpeg", 0.98);
     link.click();
     toast.success("JPEG downloaded!");
   };
