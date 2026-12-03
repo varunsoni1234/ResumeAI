@@ -25,9 +25,9 @@ class TemplateSpec:
     sidebar_sections: tuple[str, ...] = ("skills", "education", "certifications", "languages")
 
 
-_STD_ORDER = ("summary", "experience", "skills", "projects", "education", "certifications", "languages")
-_FRESHER_ORDER = ("summary", "education", "skills", "projects", "experience", "certifications", "languages")
-_ACADEMIC_ORDER = ("summary", "education", "experience", "projects", "certifications", "skills", "languages")
+_STD_ORDER = ("summary", "experience", "skills", "projects", "education", "certifications", "achievements", "languages")
+_FRESHER_ORDER = ("summary", "education", "skills", "projects", "experience", "certifications", "achievements", "languages")
+_ACADEMIC_ORDER = ("summary", "education", "experience", "projects", "certifications", "achievements", "skills", "languages")
 
 _TEMPLATES: dict[str, TemplateSpec] = {
     "classic": TemplateSpec(
@@ -316,6 +316,16 @@ def normalize_resume_data(data: dict[str, Any]) -> dict[str, Any]:
         for item in (data.get("certifications") or [])
         if isinstance(item, dict) and str(item.get("name") or "").strip()
     ]
+    achievements = [
+        {
+            "title": str(item.get("title") or "").strip(),
+            "issuer": str(item.get("issuer") or "").strip(),
+            "year": str(item.get("year") or "").strip(),
+            "desc": str(item.get("desc") or "").strip(),
+        }
+        for item in (data.get("achievements") or [])
+        if isinstance(item, dict) and (str(item.get("title") or "").strip() or str(item.get("desc") or "").strip())
+    ]
     langs = [
         {
             "language": str(item.get("language") or "").strip(),
@@ -337,7 +347,7 @@ def normalize_resume_data(data: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "name": str(data.get("name") or "").strip() or "Your Name",
-        "targetJobTitle": str(data.get("targetJobTitle") or "").strip(),
+        "targetJobTitle": str(data.get("headline") or data.get("targetJobTitle") or "").strip(),
         "email": str(data.get("email") or "").strip(),
         "phone": str(data.get("phone") or "").strip(),
         "location": str(data.get("location") or "").strip(),
@@ -353,6 +363,7 @@ def normalize_resume_data(data: dict[str, Any]) -> dict[str, Any]:
         "education": edu,
         "projects": proj,
         "certifications": certs,
+        "achievements": achievements,
         "languages": langs,
         "customSections": custom_sections,
         "sectionOrder": data.get("sectionOrder") or [],
