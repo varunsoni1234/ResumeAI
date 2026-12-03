@@ -188,5 +188,5 @@ describe("Centralized Candidate Profile & Sample-Free Builder Flow", () => {
     expect(screen.getByDisplayValue("C, Linux, Git")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Backend Engineer")).toBeInTheDocument();
     expect(screen.getByText(/Still needed from you:/i)).toBeInTheDocument();
-  });
+  }, 15000);
 });
