@@ -347,6 +347,16 @@ async function executeFetchWithTimeout(
   }
 }
 
+function notifyIfAccountInactive(status: number, detail: string) {
+  if (
+    status === 403 &&
+    detail.toLowerCase().includes("inactive") &&
+    typeof window !== "undefined"
+  ) {
+    window.dispatchEvent(new CustomEvent("resumeai:account-inactive"));
+  }
+}
+
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { timeoutMs = REQUEST_TIMEOUT_MS, ...fetchOptions } = options;
   const currentUser = auth?.currentUser;
@@ -396,6 +406,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       typeof payload === "object" && payload !== null && "detail" in payload
         ? String((payload as { detail: unknown }).detail)
         : `Request failed with status ${response.status}`;
+    notifyIfAccountInactive(response.status, detail);
     throw new ApiError(detail, response.status);
   }
 
@@ -425,6 +436,7 @@ async function requestBlob(path: string, payload: unknown, timeoutMs = 25000): P
     } catch {
       // ignore non-json body
     }
+    notifyIfAccountInactive(response.status, detail);
     throw new ApiError(detail, response.status);
   }
   return response.blob();

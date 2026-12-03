@@ -122,13 +122,13 @@ export const ThemeProvider = ({ children }: { children: ReactNode }) => {
         localStorage.setItem(STORAGE_KEY, valid);
       }
 
-      if (user) {
+      if (user && profile?.is_active !== false) {
         setSavingTheme(true);
         await updateProfile({ app_theme: valid });
         setSavingTheme(false);
       }
     },
-    [user, updateProfile],
+    [user, profile?.is_active, updateProfile],
   );
 
   const currentTheme = APP_THEMES.find((t) => t.id === themeId) ?? APP_THEMES[0];

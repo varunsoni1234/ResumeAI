@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { Loader2, Sparkles } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
@@ -25,6 +26,40 @@ export const ProtectedRoute = () => {
   if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
 
   return <Outlet />;
+};
+
+export const ActiveUserRoute = () => {
+  const { user, profile, loading, profileLoading } = useAuth();
+  const location = useLocation();
+
+  if (loading || (user && !profile && profileLoading)) {
+    return <AuthLoadingScreen />;
+  }
+  if (!user) return <Navigate to="/login" replace state={{ from: location }} />;
+  if (profile?.is_active === false) {
+    return (
+      <Navigate
+        to="/dashboard"
+        replace
+        state={{ from: location, inactiveBlocked: true }}
+      />
+    );
+  }
+
+  return <Outlet />;
+};
+
+export const InactiveUserFallback = ({ children }: { children: ReactNode }) => {
+  const { user, profile, loading, profileLoading } = useAuth();
+
+  if (loading || (user && !profile && profileLoading)) {
+    return <AuthLoadingScreen />;
+  }
+  if (user && profile?.is_active === false) {
+    return <Navigate to="/dashboard" replace state={{ inactiveBlocked: true }} />;
+  }
+
+  return <>{children}</>;
 };
 
 export const PublicOnlyRoute = () => {

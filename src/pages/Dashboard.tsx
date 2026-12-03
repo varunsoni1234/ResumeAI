@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { api, type ResumeRecord } from "@/lib/api";
 import { themeMeta, defaultResumeData } from "@/features/resume-builder/data";
@@ -34,9 +34,12 @@ import {
   FolderOpen,
   Layers,
   Loader2,
+  Lock,
   MoreVertical,
   Plus,
+  RefreshCw,
   Search,
+  ShieldAlert,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -55,6 +58,8 @@ const LOCAL_STORAGE_KEY = "resume-builder-state";
 const Dashboard = () => {
   const { user, profile, loading: authLoading, backendSynced, refreshProfile } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  const isInactive = profile?.is_active === false;
 
   const [resumes, setResumes] = useState<ResumeRecord[]>([]);
   const [loading, setLoading] = useState(true);
@@ -127,9 +132,30 @@ const Dashboard = () => {
     return () => window.removeEventListener("focus", onFocus);
   }, [apiError, user, fetchResumes]);
 
+  useEffect(() => {
+    const state = location.state as { inactiveBlocked?: boolean } | null;
+    if (state?.inactiveBlocked) {
+      toast.error("Your account is inactive. Only the Dashboard is accessible.");
+      navigate(location.pathname, { replace: true, state: null });
+    }
+  }, [location.state, location.pathname, navigate]);
+
+  useEffect(() => {
+    if (!isInactive || !user) return;
+    const onFocus = () => {
+      void refreshProfile();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [isInactive, user, refreshProfile]);
+
   // Handle local draft import into FastAPI + PostgreSQL
   const handleImportLocalDraft = async () => {
     if (!user) return;
+    if (isInactive) {
+      toast.error("Your account is inactive. Resume actions are disabled.");
+      return;
+    }
     try {
       setImportingLocal(true);
       const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
@@ -168,6 +194,10 @@ const Dashboard = () => {
       navigate("/login");
       return;
     }
+    if (isInactive) {
+      toast.error("Your account is inactive. You cannot create or generate resumes.");
+      return;
+    }
 
     try {
       const created = await api.createResume({
@@ -188,6 +218,10 @@ const Dashboard = () => {
 
   // Duplicate resume
   const handleDuplicate = async (resume: ResumeRecord) => {
+    if (isInactive) {
+      toast.error("Your account is inactive. Resume actions are disabled.");
+      return;
+    }
     try {
       const cloned = await api.duplicateResume(resume.id);
       toast.success("Resume duplicated!");
@@ -200,6 +234,10 @@ const Dashboard = () => {
 
   // Rename resume
   const handleRename = async () => {
+    if (isInactive) {
+      toast.error("Your account is inactive. Resume actions are disabled.");
+      return;
+    }
     if (!renameTarget || !newTitle.trim()) return;
 
     try {
@@ -216,6 +254,10 @@ const Dashboard = () => {
 
   // Delete resume
   const handleDelete = async () => {
+    if (isInactive) {
+      toast.error("Your account is inactive. Resume actions are disabled.");
+      return;
+    }
     if (!deleteTarget) return;
 
     try {
@@ -271,17 +313,58 @@ const Dashboard = () => {
           <div className="flex flex-wrap items-center gap-3">
             <Button
               onClick={handleCreateNew}
+              disabled={isInactive}
               className="gap-2 rounded-xl hero-gradient text-primary-foreground shadow-md shadow-primary/20"
             >
-              <Plus className="h-4 w-4" /> Create New Resume
+              {isInactive ? <Lock className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+              Create New Resume
             </Button>
-            <Link to="/themes">
-              <Button variant="outline" className="gap-2 rounded-xl bg-background/60">
-                <Sparkles className="h-4 w-4 text-primary" /> Browse Themes
+            {isInactive ? (
+              <Button variant="outline" disabled className="gap-2 rounded-xl bg-background/60">
+                <Lock className="h-4 w-4" /> Browse Themes
               </Button>
-            </Link>
+            ) : (
+              <Link to="/themes">
+                <Button variant="outline" className="gap-2 rounded-xl bg-background/60">
+                  <Sparkles className="h-4 w-4 text-primary" /> Browse Themes
+                </Button>
+              </Link>
+            )}
           </div>
         </div>
+
+        {/* Account Inactive Restriction Banner */}
+        {isInactive && (
+          <div
+            role="alert"
+            className="rounded-2xl border border-destructive/35 bg-destructive/10 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 text-sm"
+          >
+            <div className="flex items-start gap-3">
+              <div className="h-10 w-10 rounded-xl bg-destructive/15 text-destructive flex items-center justify-center shrink-0">
+                <ShieldAlert className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <p className="font-display font-semibold text-foreground">
+                  Account Inactive — Read-Only Dashboard Access
+                </p>
+                <p className="text-xs text-muted-foreground leading-relaxed">
+                  An administrator has set your account to inactive. You can sign in and view your
+                  dashboard, while resume generation, creation, editing, exporting, and other pages
+                  are disabled until an administrator reactivates your account.
+                </p>
+              </div>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={() => void refreshProfile()}
+              className="gap-1.5 shrink-0"
+            >
+              <RefreshCw className="h-3.5 w-3.5" /> Check Status
+            </Button>
+          </div>
+        )}
 
         {/* Summary Stats */}
         <div className="grid sm:grid-cols-3 gap-4">
@@ -304,13 +387,17 @@ const Dashboard = () => {
             </div>
           </div>
           <div className="glass-card rounded-2xl p-4 flex items-center gap-3.5 hover-lift">
-            <div className="h-11 w-11 rounded-xl bg-indigo-500/10 text-indigo-500 flex items-center justify-center">
-              <Sparkles className="h-5 w-5" />
+            <div
+              className={`h-11 w-11 rounded-xl flex items-center justify-center ${
+                isInactive ? "bg-destructive/10 text-destructive" : "bg-indigo-500/10 text-indigo-500"
+              }`}
+            >
+              {isInactive ? <ShieldAlert className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
             </div>
             <div>
-              <p className="text-xs text-muted-foreground">Account Role</p>
+              <p className="text-xs text-muted-foreground">Account Status</p>
               <p className="text-xl font-bold font-display text-foreground capitalize">
-                {profile?.role || "user"}
+                {isInactive ? "Inactive" : profile?.role || "Active"}
               </p>
             </div>
           </div>
@@ -347,11 +434,13 @@ const Dashboard = () => {
             <Button
               size="sm"
               onClick={handleImportLocalDraft}
-              disabled={importingLocal}
+              disabled={importingLocal || isInactive}
               className="gap-1.5 rounded-xl"
             >
               {importingLocal ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
+              ) : isInactive ? (
+                <Lock className="h-4 w-4" />
               ) : (
                 <UploadCloud className="h-4 w-4" />
               )}
@@ -406,6 +495,7 @@ const Dashboard = () => {
                             <Button
                               variant="ghost"
                               size="icon"
+                              disabled={isInactive}
                               className="h-8 w-8 -mr-2 text-muted-foreground"
                             >
                               <MoreVertical className="h-4 w-4" />
@@ -465,13 +555,22 @@ const Dashboard = () => {
                       </span>
                       <Button
                         size="sm"
-                        variant="default"
+                        variant={isInactive ? "outline" : "default"}
+                        disabled={isInactive}
                         onClick={() =>
-                          navigate(`/builder?id=${resume.id}&theme=${resume.theme}`)
+                          !isInactive && navigate(`/builder?id=${resume.id}&theme=${resume.theme}`)
                         }
                         className="gap-1.5 h-8 text-xs rounded-lg"
                       >
-                        <Edit className="h-3.5 w-3.5" /> Open
+                        {isInactive ? (
+                          <>
+                            <Lock className="h-3.5 w-3.5" /> Read Only
+                          </>
+                        ) : (
+                          <>
+                            <Edit className="h-3.5 w-3.5" /> Open
+                          </>
+                        )}
                       </Button>
                     </div>
                   </div>
@@ -493,14 +592,20 @@ const Dashboard = () => {
               </p>
             </div>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
-              <Button onClick={handleCreateNew} className="gap-2 rounded-xl">
-                <Plus className="h-4 w-4" /> Create Blank Resume
+              <Button onClick={handleCreateNew} disabled={isInactive} className="gap-2 rounded-xl">
+                {isInactive ? <Lock className="h-4 w-4" /> : <Plus className="h-4 w-4" />} Create Blank Resume
               </Button>
-              <Link to="/themes">
-                <Button variant="outline" className="gap-2 rounded-xl">
-                  <Sparkles className="h-4 w-4 text-primary" /> Browse 10 Templates
+              {isInactive ? (
+                <Button variant="outline" disabled className="gap-2 rounded-xl">
+                  <Lock className="h-4 w-4" /> Browse 10 Templates
                 </Button>
-              </Link>
+              ) : (
+                <Link to="/themes">
+                  <Button variant="outline" className="gap-2 rounded-xl">
+                    <Sparkles className="h-4 w-4 text-primary" /> Browse 10 Templates
+                  </Button>
+                </Link>
+              )}
             </div>
           </div>
         )}

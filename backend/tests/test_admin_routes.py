@@ -174,7 +174,8 @@ def test_admin_overview_users_resumes_ats_and_suspension_enforcement(
         assert users_search.json()["total"] == 1
         assert users_search.json()["items"][0]["resume_count"] == 2
 
-        # 3. Suspend u1 -> verify normal Firebase auth immediately blocks suspended user!
+        # 3. Mark u1 inactive -> user can still fetch /auth/me and dashboard /resumes (read-only),
+        #    but ALL resume generation, mutation, AI, ATS, portfolio, export, and contact endpoints return 403!
         suspend_res = client.patch(
             f"/api/v1/admin/users/{u1.id}/status",
             headers=headers,
@@ -184,8 +185,59 @@ def test_admin_overview_users_resumes_ats_and_suspension_enforcement(
         assert suspend_res.json()["is_active"] is False
 
         with patch("app.api.deps.verify_firebase_id_token", return_value={"uid": "fb-u1", "email": "alice@example.com"}):
-            blocked = client.get("/api/v1/auth/me", headers={"Authorization": "Bearer fake-fb"})
-            assert blocked.status_code == 403
+            fb_headers = {"Authorization": "Bearer fake-fb"}
+            me_res = client.get("/api/v1/auth/me", headers=fb_headers)
+            assert me_res.status_code == 200
+            assert me_res.json()["is_active"] is False
+
+            list_res = client.get("/api/v1/resumes", headers=fb_headers)
+            assert list_res.status_code == 200
+            assert len(list_res.json()) == 2
+
+            assert client.post("/api/v1/resumes", headers=fb_headers, json={"title": "New", "data": {}}).status_code == 403
+            assert (
+                client.post(
+                    "/api/v1/resumes/generate",
+                    headers=fb_headers,
+                    json={"target_role": "Backend Engineer", "candidate": {"name": "Alice"}},
+                ).status_code
+                == 403
+            )
+            assert client.get(f"/api/v1/resumes/{r1.id}", headers=fb_headers).status_code == 403
+            assert client.patch(f"/api/v1/resumes/{r1.id}", headers=fb_headers, json={"title": "Edited"}).status_code == 403
+            assert client.post(f"/api/v1/resumes/{r1.id}/duplicate", headers=fb_headers).status_code == 403
+            assert client.delete(f"/api/v1/resumes/{r1.id}", headers=fb_headers).status_code == 403
+            assert client.patch("/api/v1/auth/profile", headers=fb_headers, json={"full_name": "Alice X"}).status_code == 403
+            assert client.post("/api/v1/ai/enhance-bullet", headers=fb_headers, json={"text": "Built APIs"}).status_code == 403
+            assert client.post("/api/v1/ats/evaluate", headers=fb_headers, json={"resume_data": {}}).status_code == 403
+            assert client.post("/api/v1/portfolio/extract", headers=fb_headers, json={"pasted_text": "Python engineer"}).status_code == 403
+            assert client.post("/api/v1/export/pdf", headers=fb_headers, json={"theme": "classic", "data": {}}).status_code == 403
+            assert (
+                client.post(
+                    "/api/v1/contact",
+                    headers=fb_headers,
+                    json={"name": "Alice", "email": "alice@example.com", "subject": "Help", "message": "Please activate me."},
+                ).status_code
+                == 403
+            )
+
+        # Reactivate u1 and verify access resumes cleanly
+        reactivate_res = client.patch(
+            f"/api/v1/admin/users/{u1.id}/status",
+            headers=headers,
+            json={"is_active": True},
+        )
+        assert reactivate_res.status_code == 200
+        assert reactivate_res.json()["is_active"] is True
+
+        with patch("app.api.deps.verify_firebase_id_token", return_value={"uid": "fb-u1", "email": "alice@example.com"}):
+            fb_headers = {"Authorization": "Bearer fake-fb"}
+            assert client.get("/api/v1/auth/me", headers=fb_headers).json()["is_active"] is True
+            assert client.post("/api/v1/resumes", headers=fb_headers, json={"title": "Reactivated Resume", "data": {}}).status_code == 201
+            # Clean up created resume so total_resumes count below remains deterministic
+            created_list = client.get("/api/v1/resumes", headers=fb_headers).json()
+            extra = [row["id"] for row in created_list if row["title"] == "Reactivated Resume"][0]
+            assert client.delete(f"/api/v1/resumes/{extra}", headers=fb_headers).status_code == 204
 
         # 4. Resumes search + theme filter + deletion
         resumes_filtered = client.get("/api/v1/admin/resumes?theme=software-engineer", headers=headers)

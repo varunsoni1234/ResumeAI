@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.deps import get_current_user
+from app.api.deps import get_authenticated_user, get_current_user
 from app.core.database import get_db
 from app.models.resume import Resume
 from app.models.user import User
@@ -28,10 +28,10 @@ def _get_owned_resume(resume_id: uuid.UUID, user: User, db: Session) -> Resume:
 
 @router.get("", response_model=list[ResumeOut])
 def list_resumes(
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(get_authenticated_user),
     db: Session = Depends(get_db),
 ) -> list[Resume]:
-    """List all resumes owned by the authenticated user ordered by recent updates."""
+    """List all resumes owned by the authenticated user for dashboard viewing."""
     return list(
         db.scalars(
             select(Resume)

@@ -32,12 +32,16 @@ const Navbar = () => {
   const { user, profile, signOut } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const navLinks = [
-    { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-    { to: "/themes", label: "Themes", icon: Sparkles },
-    { to: "/builder", label: "Builder", icon: Wrench },
-    { to: "/contact", label: "Contact", icon: MessageSquare },
-  ];
+  const isInactive = profile?.is_active === false;
+
+  const navLinks = isInactive
+    ? [{ to: "/dashboard", label: "Dashboard", icon: LayoutDashboard }]
+    : [
+        { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+        { to: "/themes", label: "Themes", icon: Sparkles },
+        { to: "/builder", label: "Builder", icon: Wrench },
+        { to: "/contact", label: "Contact", icon: MessageSquare },
+      ];
 
   const displayName = profile?.full_name || user?.displayName || user?.email?.split("@")[0] || "User";
   const avatarUrl = profile?.avatar_url || user?.photoURL || undefined;
@@ -103,11 +107,17 @@ const Navbar = () => {
 
           {user ? (
             <div className="flex items-center gap-2.5">
-              <Link to="/builder">
-                <Button size="sm" className="gap-1.5 rounded-xl hero-gradient shadow-sm shadow-primary/20">
-                  <Plus className="h-4 w-4" /> New Resume
-                </Button>
-              </Link>
+              {isInactive ? (
+                <Badge variant="destructive" className="rounded-lg px-2.5 py-1 text-xs">
+                  Account Inactive
+                </Badge>
+              ) : (
+                <Link to="/builder">
+                  <Button size="sm" className="gap-1.5 rounded-xl hero-gradient shadow-sm shadow-primary/20">
+                    <Plus className="h-4 w-4" /> New Resume
+                  </Button>
+                </Link>
+              )}
 
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -146,14 +156,18 @@ const Navbar = () => {
                     <LayoutDashboard className="h-4 w-4" />
                     <span>Dashboard</span>
                   </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigate("/profile")} className="cursor-pointer gap-2 rounded-lg">
-                    <User className="h-4 w-4" />
-                    <span>Profile Settings</span>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => navigate("/builder")} className="cursor-pointer gap-2 rounded-lg">
-                    <Plus className="h-4 w-4" />
-                    <span>New Resume</span>
-                  </DropdownMenuItem>
+                  {!isInactive && (
+                    <>
+                      <DropdownMenuItem onClick={() => navigate("/profile")} className="cursor-pointer gap-2 rounded-lg">
+                        <User className="h-4 w-4" />
+                        <span>Profile Settings</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => navigate("/builder")} className="cursor-pointer gap-2 rounded-lg">
+                        <Plus className="h-4 w-4" />
+                        <span>New Resume</span>
+                      </DropdownMenuItem>
+                    </>
+                  )}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     onClick={handleSignOut}
@@ -193,25 +207,42 @@ const Navbar = () => {
       {/* Mobile Dropdown Menu */}
       {mobileOpen && (
         <div className="md:hidden border-t border-border bg-card/95 backdrop-blur-lg p-4 space-y-3 animate-fade-in">
-          {user && (
-            <Link
-              to="/profile"
-              onClick={() => setMobileOpen(false)}
-              className="p-3 bg-muted/50 hover:bg-muted/80 rounded-xl flex items-center gap-3 transition-colors"
-            >
-              <Avatar className="h-9 w-9">
-                <AvatarImage src={avatarUrl} alt={displayName} />
-                <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
-                  {getUserInitials()}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-semibold text-foreground truncate">{displayName}</p>
-                <p className="text-xs text-muted-foreground truncate">{email}</p>
+          {user &&
+            (isInactive ? (
+              <div className="p-3 bg-muted/50 rounded-xl flex items-center gap-3">
+                <Avatar className="h-9 w-9">
+                  <AvatarImage src={avatarUrl} alt={displayName} />
+                  <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
+                    {getUserInitials()}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-foreground truncate">{displayName}</p>
+                  <p className="text-xs text-muted-foreground truncate">{email}</p>
+                </div>
+                <Badge variant="destructive" className="text-[10px]">
+                  Inactive
+                </Badge>
               </div>
-              <span className="text-xs text-primary font-medium">Profile →</span>
-            </Link>
-          )}
+            ) : (
+              <Link
+                to="/profile"
+                onClick={() => setMobileOpen(false)}
+                className="p-3 bg-muted/50 hover:bg-muted/80 rounded-xl flex items-center gap-3 transition-colors"
+              >
+                <Avatar className="h-9 w-9">
+                  <AvatarImage src={avatarUrl} alt={displayName} />
+                  <AvatarFallback className="bg-primary/10 text-primary text-xs font-bold">
+                    {getUserInitials()}
+                  </AvatarFallback>
+                </Avatar>
+                <div className="flex-1 min-w-0">
+                  <p className="text-sm font-semibold text-foreground truncate">{displayName}</p>
+                  <p className="text-xs text-muted-foreground truncate">{email}</p>
+                </div>
+                <span className="text-xs text-primary font-medium">Profile →</span>
+              </Link>
+            ))}
 
           {user && (
             <div className="space-y-1">
@@ -235,11 +266,13 @@ const Navbar = () => {
           <div className="pt-2 border-t border-border">
             {user ? (
               <div className="space-y-2">
-                <Link to="/builder" onClick={() => setMobileOpen(false)}>
-                  <Button className="w-full gap-1.5" size="sm">
-                    <Plus className="h-4 w-4" /> Create New Resume
-                  </Button>
-                </Link>
+                {!isInactive && (
+                  <Link to="/builder" onClick={() => setMobileOpen(false)}>
+                    <Button className="w-full gap-1.5" size="sm">
+                      <Plus className="h-4 w-4" /> Create New Resume
+                    </Button>
+                  </Link>
+                )}
                 <Button
                   variant="outline"
                   size="sm"

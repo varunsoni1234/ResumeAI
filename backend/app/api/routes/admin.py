@@ -235,7 +235,7 @@ def list_admin_users(
         stmt = stmt.where(or_(User.email.ilike(like), User.full_name.ilike(like)))
     if status_filter == "active":
         stmt = stmt.where(User.is_active.is_(True))
-    elif status_filter == "suspended":
+    elif status_filter in {"suspended", "inactive"}:
         stmt = stmt.where(User.is_active.is_(False))
 
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0

@@ -213,7 +213,7 @@ const AdminDashboard = () => {
   const handleToggleUserStatus = async (userId: string, nextActive: boolean) => {
     try {
       await adminApi.updateUserStatus(userId, nextActive);
-      toast.success(nextActive ? "User account reactivated." : "User account suspended.");
+      toast.success(nextActive ? "User account activated." : "User account marked inactive.");
       void loadUsers();
       void loadOverview();
     } catch (err) {
@@ -389,7 +389,7 @@ const AdminDashboard = () => {
                 </div>
                 <div className="text-2xl font-display font-bold text-foreground">{overview.total_users}</div>
                 <p className="text-[11px] text-muted-foreground">
-                  {overview.active_users} active • {overview.suspended_users} suspended
+                  {overview.active_users} active • {overview.suspended_users} inactive
                 </p>
               </div>
 
@@ -507,7 +507,7 @@ const AdminDashboard = () => {
                 <SelectContent>
                   <SelectItem value="all">All Statuses</SelectItem>
                   <SelectItem value="active">Active Only</SelectItem>
-                  <SelectItem value="suspended">Suspended Only</SelectItem>
+                  <SelectItem value="suspended">Inactive Only</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -542,7 +542,7 @@ const AdminDashboard = () => {
                           variant={u.is_active ? "outline" : "destructive"}
                           className={u.is_active ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 text-[10px]" : "text-[10px]"}
                         >
-                          {u.is_active ? "Active" : "Suspended"}
+                          {u.is_active ? "Active" : "Inactive"}
                         </Badge>
                       </td>
                       <td className="py-3 pl-3 text-right">
@@ -555,7 +555,7 @@ const AdminDashboard = () => {
                         >
                           {u.is_active ? (
                             <>
-                              <UserX className="h-3 w-3 text-destructive" /> Suspend
+                              <UserX className="h-3 w-3 text-destructive" /> Set Inactive
                             </>
                           ) : (
                             <>

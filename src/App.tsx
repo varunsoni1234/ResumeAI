@@ -9,8 +9,10 @@ import { AuthProvider } from "./context/AuthContext";
 import { AdminAuthProvider } from "./context/AdminAuthContext";
 import { ThemeProvider } from "./context/ThemeContext";
 import {
+  ActiveUserRoute,
   AdminProtectedRoute,
   AdminPublicOnlyRoute,
+  InactiveUserFallback,
   ProtectedRoute,
   PublicOnlyRoute,
   RootRedirect,
@@ -64,10 +66,12 @@ const AppLayout = () => {
             {/* Protected application screens */}
             <Route element={<ProtectedRoute />}>
               <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/themes" element={<Themes />} />
-              <Route path="/builder" element={<ResumeBuilder />} />
-              <Route path="/profile" element={<Profile />} />
-              <Route path="/contact" element={<Contact />} />
+              <Route element={<ActiveUserRoute />}>
+                <Route path="/themes" element={<Themes />} />
+                <Route path="/builder" element={<ResumeBuilder />} />
+                <Route path="/profile" element={<Profile />} />
+                <Route path="/contact" element={<Contact />} />
+              </Route>
             </Route>
 
             {/* Separate Admin Console (never accessible via Firebase user session) */}
@@ -78,7 +82,14 @@ const AppLayout = () => {
               <Route path="/admin" element={<AdminDashboard />} />
             </Route>
 
-            <Route path="*" element={<NotFound />} />
+            <Route
+              path="*"
+              element={
+                <InactiveUserFallback>
+                  <NotFound />
+                </InactiveUserFallback>
+              }
+            />
           </Routes>
         </Suspense>
       </main>

@@ -26,6 +26,7 @@ interface AuthContextType {
   user: User | null;
   profile: BackendUser | null;
   loading: boolean;
+  profileLoading: boolean;
   firebaseConfigured: boolean;
   backendSynced: boolean;
   signInWithEmail: (email: string, password: string) => Promise<{ error: Error | null }>;
@@ -78,6 +79,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<BackendUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [profileLoading, setProfileLoading] = useState(false);
   const [backendSynced, setBackendSynced] = useState(false);
 
   const firebaseConfigured = isFirebaseConfigured();
@@ -85,9 +87,11 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const syncBackendProfile = useCallback(async (firebaseUser: User | null) => {
     if (!firebaseUser) {
       setProfile(null);
+      setProfileLoading(false);
       setBackendSynced(false);
       return;
     }
+    setProfileLoading(true);
     try {
       const me = await api.fetchMe();
       setProfile(me);
@@ -95,6 +99,8 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     } catch (err) {
       console.warn("Backend profile sync deferred:", err);
       setBackendSynced(false);
+    } finally {
+      setProfileLoading(false);
     }
   }, []);
 
@@ -107,12 +113,27 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
       setUser(firebaseUser);
       setLoading(false);
+      if (firebaseUser) {
+        setProfileLoading(true);
+      } else {
+        setProfile(null);
+        setProfileLoading(false);
+      }
       // Sync PostgreSQL profile asynchronously so UI never blocks if backend is waking up
       void syncBackendProfile(firebaseUser);
     });
 
     return () => unsubscribe();
   }, [firebaseConfigured, syncBackendProfile]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleAccountInactive = () => {
+      void syncBackendProfile(auth?.currentUser ?? null);
+    };
+    window.addEventListener("resumeai:account-inactive", handleAccountInactive);
+    return () => window.removeEventListener("resumeai:account-inactive", handleAccountInactive);
+  }, [syncBackendProfile]);
 
   const ensureAuthReady = (): Error | null => {
     if (!firebaseConfigured || !auth) {
@@ -260,6 +281,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         user,
         profile,
         loading,
+        profileLoading,
         firebaseConfigured,
         backendSynced,
         signInWithEmail,

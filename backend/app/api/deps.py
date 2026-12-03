@@ -27,7 +27,7 @@ def get_token_claims(
     return verify_firebase_id_token(credentials.credentials)
 
 
-def get_current_user(
+def get_authenticated_user(
     claims: dict = Depends(get_token_claims),
     db: Session = Depends(get_db),
 ) -> User:
@@ -71,13 +71,20 @@ def get_current_user(
         db.commit()
         db.refresh(user)
 
-    if not user.is_active:
+    return user
+
+
+def get_current_user(
+    current_user: User = Depends(get_authenticated_user),
+) -> User:
+    """Require an active PostgreSQL user account for resume generation, editing, and feature access."""
+    if not current_user.is_active:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="User account is inactive.",
+            detail="User account is inactive. Resume generation and modifications are disabled.",
         )
 
-    return user
+    return current_user
 
 
 def require_roles(*allowed_roles: str) -> Callable[[User], User]:
