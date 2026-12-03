@@ -811,6 +811,27 @@ def _match_keyword(keyword: str, resume_lower: str, resume_canonical_set: set[st
     return bool(re.search(rf"(?<!\w){escaped}(?!\w)", resume_lower))
 
 
+_GENERIC_SECTION_TITLES = {
+    "experience",
+    "work experience",
+    "professional experience",
+    "projects",
+    "personal projects",
+    "education",
+    "skills",
+    "summary",
+    "profile",
+}
+
+
+def _non_placeholder_role(raw_role: str | None) -> str:
+    """Ignore generic parser section-heading fallbacks when resolving a target job role."""
+    cleaned = clean_html_text(raw_role)
+    if cleaned.lower() in _GENERIC_SECTION_TITLES:
+        return ""
+    return cleaned
+
+
 def evaluate_resume_ats(
     resume_data: dict[str, Any],
     target_role: str | None = None,
@@ -822,9 +843,10 @@ def evaluate_resume_ats(
     sections = _resume_to_sections(resume_data or {})
 
     resolved_role = (
-        clean_html_text(target_role)
-        or clean_html_text(str((resume_data or {}).get("targetJobTitle") or ""))
-        or (clean_html_text(str(sections["experience"][0].get("role") or "")) if sections["experience"] else "")
+        _non_placeholder_role(target_role)
+        or _non_placeholder_role(str((resume_data or {}).get("targetJobTitle") or ""))
+        or _non_placeholder_role(str((resume_data or {}).get("headline") or ""))
+        or _non_placeholder_role(str(sections["experience"][0].get("role") or "") if sections["experience"] else "")
         or "General Professional"
     )
 
