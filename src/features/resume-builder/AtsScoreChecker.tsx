@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   Check,
   ChevronDown,
   ChevronUp,
   FileCheck,
+  FileText,
   History,
   Info,
   Loader2,
-  Plus,
   RefreshCw,
   Sliders,
   Target,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -26,6 +27,7 @@ import {
   api,
   type AtsEvaluateResponse,
   type AtsHistoryItem,
+  type AtsParseResumeResponse,
   type AtsWeightsConfig,
 } from "@/lib/api";
 import type { ResumeData } from "./types";
@@ -34,6 +36,7 @@ interface AtsScoreCheckerProps {
   data: ResumeData;
   resumeId?: string | null;
   onUpdateField?: <K extends keyof ResumeData>(field: K, value: ResumeData[K]) => void;
+  onApplyParsedResume?: (parsed: Record<string, unknown>) => void;
 }
 
 const DEFAULT_CUSTOM_WEIGHTS: AtsWeightsConfig = {
@@ -54,16 +57,19 @@ const WEIGHT_LABELS: { key: keyof AtsWeightsConfig; label: string }[] = [
   { key: "structure_readability", label: "Structure" },
 ];
 
-export const AtsScoreChecker = ({ data, resumeId, onUpdateField }: AtsScoreCheckerProps) => {
+export const AtsScoreChecker = ({ data, resumeId, onUpdateField, onApplyParsedResume }: AtsScoreCheckerProps) => {
   const { user } = useAuth();
   const [result, setResult] = useState<AtsEvaluateResponse | null>(null);
+  const [parsedSummary, setParsedSummary] = useState<AtsParseResumeResponse | null>(null);
   const [history, setHistory] = useState<AtsHistoryItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const [parsingFile, setParsingFile] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showWeights, setShowWeights] = useState(false);
   const [useCustomWeights, setUseCustomWeights] = useState(false);
   const [weights, setWeights] = useState<AtsWeightsConfig>(DEFAULT_CUSTOM_WEIGHTS);
   const [showHistory, setShowHistory] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const runAnalysis = useCallback(
     async (saveHistory = true) => {
@@ -74,7 +80,7 @@ export const AtsScoreChecker = ({ data, resumeId, onUpdateField }: AtsScoreCheck
         const res = await api.atsEvaluate({
           resume_id: resumeId || null,
           resume_data: data as unknown as Record<string, unknown>,
-          target_role: data.targetJobTitle || data.experience?.[0]?.role || null,
+          target_role: data.headline || data.targetJobTitle || data.experience?.[0]?.role || null,
           job_description: data.targetJobDescription || null,
           weights: useCustomWeights ? weights : undefined,
           save_history: saveHistory,
@@ -108,18 +114,30 @@ export const AtsScoreChecker = ({ data, resumeId, onUpdateField }: AtsScoreCheck
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user]);
 
-  const existingSkillsLower = new Set(
-    (data.skills || "")
-      .split(",")
-      .map((s) => s.trim().toLowerCase())
-      .filter(Boolean)
-  );
-
-  const addMissingKeyword = (keyword: string) => {
-    if (!onUpdateField || existingSkillsLower.has(keyword.toLowerCase())) return;
-    const current = (data.skills || "").trim();
-    onUpdateField("skills", current ? `${current}, ${keyword}` : keyword);
-    toast.success(`Added "${keyword}" to Skills — click Analyze to recalculate`);
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !user) return;
+    setParsingFile(true);
+    setErrorMsg(null);
+    try {
+      const parsed = await api.parseResumeFile(file, {
+        target_role: data.headline || data.targetJobTitle || data.experience?.[0]?.role || undefined,
+        job_description: data.targetJobDescription || undefined,
+        run_ats_check: true,
+      });
+      setParsedSummary(parsed);
+      if (parsed.ats_evaluation) {
+        setResult(parsed.ats_evaluation);
+      }
+      toast.success(`Parsed ${parsed.filename} (${parsed.word_count} words)`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to parse uploaded resume.";
+      setErrorMsg(msg);
+      toast.error(msg);
+    } finally {
+      setParsingFile(false);
+    }
   };
 
   const getBandStyle = (band: AtsEvaluateResponse["readiness_band"]) => {
@@ -195,6 +213,25 @@ export const AtsScoreChecker = ({ data, resumeId, onUpdateField }: AtsScoreCheck
             type="button"
             size="sm"
             variant="outline"
+            onClick={() => fileInputRef.current?.click()}
+            disabled={parsingFile || !user}
+            className="h-8 text-[11px] gap-1 rounded-xl bg-background/60"
+          >
+            {parsingFile ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Upload className="h-3.5 w-3.5 text-primary" />}
+            Upload PDF/DOCX
+          </Button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            onChange={(e) => void handleFileUpload(e)}
+            className="hidden"
+          />
+
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
             onClick={() => setShowWeights((v) => !v)}
             className="h-8 text-[11px] gap-1 rounded-xl bg-background/60"
           >
@@ -254,12 +291,75 @@ export const AtsScoreChecker = ({ data, resumeId, onUpdateField }: AtsScoreCheck
         </div>
       )}
 
+      {parsedSummary && (
+        <div className="rounded-xl border border-primary/25 bg-primary/5 p-3 space-y-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-foreground flex items-center gap-1.5">
+              <FileText className="h-3.5 w-3.5 text-primary" />
+              Parsed File: {parsedSummary.filename} ({parsedSummary.file_type.toUpperCase()})
+            </span>
+            <Badge variant="outline" className="text-[10px]">
+              Parse Score: {parsedSummary.parsing_compatibility_score}/100
+            </Badge>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {parsedSummary.page_count} page(s) • {parsedSummary.word_count} words • Sections:{" "}
+            {parsedSummary.detected_sections.length > 0 ? parsedSummary.detected_sections.join(", ") : "None detected"}
+          </p>
+          {onApplyParsedResume && (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                onApplyParsedResume(parsedSummary.parsed_resume);
+                toast.success("Loaded parsed resume sections into builder!");
+              }}
+              className="h-7 text-[11px] rounded-lg"
+            >
+              Load Parsed Fields into Builder
+            </Button>
+          )}
+        </div>
+      )}
+
       {result && (
         <>
-          <div className="space-y-1.5">
+          <div className="space-y-2.5">
             <Progress value={result.overall_score} className="h-2" />
+
+            {/* Separated Evaluation Dimensions */}
+            <div className="grid grid-cols-3 gap-2">
+              <div className="rounded-xl border border-border/70 bg-background/60 p-2 text-center">
+                <div className="text-[10px] text-muted-foreground">General Quality</div>
+                <div className="text-sm font-bold text-foreground">
+                  {result.general_quality_score ?? result.overall_score}/100
+                </div>
+              </div>
+              <div className="rounded-xl border border-border/70 bg-background/60 p-2 text-center">
+                <div className="text-[10px] text-muted-foreground">Parsing Compat.</div>
+                <div className="text-sm font-bold text-foreground">
+                  {result.parsing_compatibility_score ?? 100}/100
+                </div>
+              </div>
+              <div className="rounded-xl border border-border/70 bg-background/60 p-2 text-center">
+                <div className="text-[10px] text-muted-foreground">Job Match</div>
+                <div className="text-sm font-bold text-foreground">
+                  {result.job_match_score != null ? `${result.job_match_score}/100` : "No JD — N/A"}
+                </div>
+              </div>
+            </div>
+
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
-              <span>TF-IDF Cosine Similarity: <strong className="text-foreground">{result.tfidf_cosine_similarity.toFixed(2)}</strong></span>
+              <span>
+                TF-IDF: <strong className="text-foreground">{result.tfidf_cosine_similarity.toFixed(2)}</strong>
+                {typeof result.semantic_embedding_similarity === "number" && (
+                  <>
+                    {" "}• LSA Semantic:{" "}
+                    <strong className="text-foreground">{result.semantic_embedding_similarity.toFixed(2)}</strong>
+                  </>
+                )}
+              </span>
               <span>
                 Words: <strong className="text-foreground">{result.stats.word_count ?? 0}</strong> • Action Verbs:{" "}
                 <strong className="text-foreground">{result.stats.action_verb_count ?? 0}</strong> • Metrics:{" "}
@@ -267,6 +367,19 @@ export const AtsScoreChecker = ({ data, resumeId, onUpdateField }: AtsScoreCheck
               </span>
             </div>
           </div>
+
+          {/* Formatting Diagnostics */}
+          {result.formatting_issues && result.formatting_issues.length > 0 && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 space-y-1 text-xs">
+              <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">Formatting & ATS Parsing Notes</div>
+              {result.formatting_issues.map((issue, i) => (
+                <div key={i} className="flex items-start gap-2 text-amber-700 dark:text-amber-300 text-[11px]">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+                  <span>{issue}</span>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Anti-Stuffing / Readability Warnings */}
           {result.warnings.length > 0 && (
@@ -325,28 +438,112 @@ export const AtsScoreChecker = ({ data, resumeId, onUpdateField }: AtsScoreCheck
               </div>
             )}
 
+            {/* Required vs Preferred JD Skills */}
+            {((result.required_skills_matched?.length ?? 0) > 0 ||
+              (result.required_skills_missing?.length ?? 0) > 0 ||
+              (result.preferred_skills_matched?.length ?? 0) > 0 ||
+              (result.preferred_skills_missing?.length ?? 0) > 0) && (
+              <div className="rounded-xl border border-border/70 bg-background/60 p-2.5 space-y-2 text-[11px]">
+                <div className="font-semibold text-foreground">Job Requirements Skill Breakdown</div>
+                {(result.required_skills_matched?.length || result.required_skills_missing?.length) ? (
+                  <div className="space-y-1">
+                    <span className="text-muted-foreground">
+                      Required Skills ({result.required_skills_matched?.length ?? 0} matched /{" "}
+                      {(result.required_skills_matched?.length ?? 0) + (result.required_skills_missing?.length ?? 0)})
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {(result.required_skills_matched || []).map((s) => (
+                        <span key={`req-m-${s}`} className="px-2 py-0.5 rounded-full text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                          ✓ {s}
+                        </span>
+                      ))}
+                      {(result.required_skills_missing || []).map((s) => (
+                        <span key={`req-x-${s}`} className="px-2 py-0.5 rounded-full text-[10px] bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20">
+                          Missing: {s}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+                {(result.preferred_skills_matched?.length || result.preferred_skills_missing?.length) ? (
+                  <div className="space-y-1">
+                    <span className="text-muted-foreground">
+                      Preferred Skills ({result.preferred_skills_matched?.length ?? 0} matched /{" "}
+                      {(result.preferred_skills_matched?.length ?? 0) + (result.preferred_skills_missing?.length ?? 0)})
+                    </span>
+                    <div className="flex flex-wrap gap-1">
+                      {(result.preferred_skills_matched || []).map((s) => (
+                        <span key={`pref-m-${s}`} className="px-2 py-0.5 rounded-full text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                          ✓ {s}
+                        </span>
+                      ))}
+                      {(result.preferred_skills_missing || []).map((s) => (
+                        <span key={`pref-x-${s}`} className="px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20">
+                          Gap: {s}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            )}
+
             {result.missing_keywords.length > 0 && (
               <div className="space-y-1">
                 <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                  Missing Keywords ({result.missing_keywords.length}) — click to add verified skills
+                  Missing Keywords ({result.missing_keywords.length}) — Gap Check Only
                 </span>
+                <p className="text-[10px] text-muted-foreground">
+                  Informational gap report — only include keywords on your resume if you genuinely possess that experience.
+                </p>
                 <div className="flex flex-wrap gap-1">
                   {result.missing_keywords.map((kw) => (
-                    <button
+                    <span
                       key={kw}
-                      type="button"
-                      onClick={() => addMissingKeyword(kw)}
-                      disabled={!onUpdateField}
-                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/30"
                     >
-                      {onUpdateField && <Plus className="h-2.5 w-2.5" />}
                       {kw}
-                    </button>
+                    </span>
                   ))}
                 </div>
               </div>
             )}
           </div>
+
+          {/* NER Entities & ML Model Benchmark */}
+          {result.extracted_entities &&
+            Object.values(result.extracted_entities).some((arr) => Array.isArray(arr) && arr.length > 0) && (
+              <div className="rounded-xl border border-border/70 bg-background/60 p-2.5 space-y-1 text-[10px]">
+                <div className="font-semibold text-foreground text-[11px]">NLP Named Entities Detected</div>
+                {Object.entries(result.extracted_entities).map(([group, vals]) =>
+                  vals && vals.length > 0 ? (
+                    <div key={group} className="text-muted-foreground">
+                      <span className="capitalize font-medium text-foreground/80">{group}:</span>{" "}
+                      {vals.slice(0, 8).join(", ")}
+                    </div>
+                  ) : null
+                )}
+              </div>
+            )}
+
+          {result.ml_assessment && result.ml_assessment.predicted_score != null && (
+            <div className="rounded-xl border border-border/70 bg-background/60 p-2.5 space-y-1 text-[10px]">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-foreground">ML Alignment Benchmark</span>
+                <Badge variant="outline" className="text-[10px]">
+                  {result.ml_assessment.predicted_tier || "Evaluated"} ({result.ml_assessment.predicted_score}/100)
+                </Badge>
+              </div>
+              <p className="text-muted-foreground">
+                CV Accuracy: {Math.round((result.ml_assessment.cv_accuracy_mean ?? 0) * 100)}% • Holdout Acc:{" "}
+                {Math.round((result.ml_assessment.holdout_accuracy ?? 0) * 100)}% • Holdout MAE:{" "}
+                {result.ml_assessment.holdout_mae ?? "N/A"}
+              </p>
+              {result.ml_assessment.dataset_disclosure && (
+                <p className="text-muted-foreground/90 leading-snug">{result.ml_assessment.dataset_disclosure}</p>
+              )}
+            </div>
+          )}
 
           {/* Actionable Recommendations */}
           {result.recommendations.length > 0 && (
