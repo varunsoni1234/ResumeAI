@@ -17,11 +17,13 @@ from app.schemas.ats import (
     AtsRecommendation,
     AtsWeightsConfig,
 )
+from app.ml import train_ats_model
 
 METHODOLOGY_NOTE = (
-    "ATS Readiness Indicator computed using TF-IDF cosine similarity (scikit-learn), "
-    "deduplicated canonical skill & keyword matching, HTML/NLP normalization, and structured "
-    "readability heuristics. Scores do not claim to replicate proprietary third-party ATS algorithms."
+    "Independent Python ATS Compatibility computed via scikit-learn TF-IDF bigram cosine similarity, "
+    "Latent Semantic Analysis (TruncatedSVD) embeddings, NER/NLP normalization, calibrated ML benchmark "
+    "inference, and configurable rubric weights. Numerical scores are strictly calculated in Python "
+    "(never by Gemini) and do not claim to replicate proprietary ATS systems."
 )
 
 DEFAULT_JD_WEIGHTS = AtsWeightsConfig(
@@ -495,6 +497,7 @@ def _resume_to_sections(data: dict[str, Any]) -> dict[str, Any]:
     edu_items = [e for e in (data.get("education") or []) if isinstance(e, dict)]
     proj_items = [p for p in (data.get("projects") or []) if isinstance(p, dict)]
     cert_items = [c for c in (data.get("certifications") or []) if isinstance(c, dict)]
+    ach_items = [a for a in (data.get("achievements") or []) if isinstance(a, dict)]
 
     skills_raw = clean_html_text(str(data.get("skills") or ""))
     # Deduplicate structured skills preserving order
@@ -514,6 +517,7 @@ def _resume_to_sections(data: dict[str, Any]) -> dict[str, Any]:
             deduped_skills.append(clean_part)
 
     summary_text = clean_html_text(str(data.get("summary") or ""))
+    headline_text = clean_html_text(str(data.get("headline") or data.get("targetJobTitle") or ""))
 
     exp_text_parts = []
     for item in exp_items:
@@ -547,6 +551,14 @@ def _resume_to_sections(data: dict[str, Any]) -> dict[str, Any]:
                 for f in ("name", "issuer", "year")
             ).strip()
         )
+    ach_text_parts = []
+    for item in ach_items:
+        ach_text_parts.append(
+            " ".join(
+                clean_html_text(str(item.get(f) or ""))
+                for f in ("title", "issuer", "year", "desc")
+            ).strip()
+        )
 
     custom_parts = []
     for item in (data.get("customSections") or []):
@@ -558,13 +570,14 @@ def _resume_to_sections(data: dict[str, Any]) -> dict[str, Any]:
     full_text = " ".join(
         p
         for p in [
-            clean_html_text(str(data.get("targetJobTitle") or "")),
+            headline_text,
             summary_text,
             " ".join(deduped_skills),
             " ".join(exp_text_parts),
             " ".join(proj_text_parts),
             " ".join(edu_text_parts),
             " ".join(cert_text_parts),
+            " ".join(ach_text_parts),
             " ".join(custom_parts),
         ]
         if p
@@ -572,6 +585,7 @@ def _resume_to_sections(data: dict[str, Any]) -> dict[str, Any]:
 
     return {
         "name": clean_html_text(str(data.get("name") or "")),
+        "headline": headline_text,
         "email": clean_html_text(str(data.get("email") or "")),
         "phone": clean_html_text(str(data.get("phone") or "")),
         "location": clean_html_text(str(data.get("location") or "")),
@@ -587,9 +601,142 @@ def _resume_to_sections(data: dict[str, Any]) -> dict[str, Any]:
         "projects": proj_items,
         "education": edu_items,
         "certifications": cert_items,
+        "achievements": ach_items,
         "exp_text": " ".join(exp_text_parts).strip(),
         "proj_text": " ".join(proj_text_parts).strip(),
+        "ach_text": " ".join(ach_text_parts).strip(),
         "full_text": full_text,
+    }
+
+
+def _extract_jd_structure(cleaned_jd: str, target_role: str, stopwords: frozenset[str]) -> dict[str, Any]:
+    """Extract required vs preferred skills, experience requirements, education criteria, and responsibilities."""
+    if len(cleaned_jd) < 30:
+        benchmark = _select_role_benchmark(target_role)
+        return {
+            "required_skills": list(benchmark.keywords),
+            "preferred_skills": [],
+            "experience_requirements": [],
+            "education_requirements": [],
+            "responsibilities": [],
+        }
+
+    split_pref = re.split(
+        r"(?:preferred\s+qualifications|preferred\s+skills|nice\s+to\s+have|bonus\s+points|preferred|plus)\s*:?",
+        cleaned_jd,
+        maxsplit=1,
+        flags=re.IGNORECASE,
+    )
+    if len(split_pref) == 2:
+        req_text, pref_text = split_pref
+        required_skills = _extract_canonical_skills(req_text)
+        req_lower = {s.lower() for s in required_skills}
+        preferred_skills = [s for s in _extract_canonical_skills(pref_text) if s.lower() not in req_lower]
+    else:
+        all_skills = _extract_canonical_skills(cleaned_jd)
+        required_skills = all_skills[:12]
+        preferred_skills = all_skills[12:18]
+
+    exp_reqs = sorted(
+        set(
+            re.findall(
+                r"\b\d{1,2}\s*(?:\+|-\s*\d{1,2})?\s*years?\s+(?:of\s+)?(?:experience|relevant)?",
+                cleaned_jd,
+                re.IGNORECASE,
+            )
+        )
+    )[:5]
+    edu_reqs = sorted(
+        set(
+            re.findall(
+                r"\b(?:bachelor'?s?|master'?s?|ph\.?d\.?|b\.s\.|m\.s\.|b\.tech|m\.tech|mba)\b(?:\s+in\s+[a-zA-Z\s&]{2,35})?",
+                cleaned_jd,
+                re.IGNORECASE,
+            )
+        )
+    )[:4]
+    resp_chunks = [
+        c.strip()
+        for c in re.split(r"[.\n;•]+", cleaned_jd)
+        if 25 <= len(c.strip()) <= 200 and not c.strip().lower().startswith(("equal opportunity", "benefits", "salary"))
+    ]
+    return {
+        "required_skills": required_skills,
+        "preferred_skills": preferred_skills,
+        "experience_requirements": [x.strip() for x in exp_reqs if x.strip()],
+        "education_requirements": [x.strip() for x in edu_reqs if x.strip()],
+        "responsibilities": resp_chunks[:6],
+    }
+
+
+def _extract_named_entities(sections: dict[str, Any]) -> dict[str, list[str]]:
+    """Extract structured entities (organizations, institutions, credentials, technologies) via NLP/NER rules."""
+    orgs: list[str] = []
+    seen_org: set[str] = set()
+    for exp in sections.get("experience") or []:
+        co = clean_html_text(str(exp.get("company") or ""))
+        if co and co.lower() not in seen_org:
+            seen_org.add(co.lower())
+            orgs.append(co)
+    for cert in sections.get("certifications") or []:
+        iss = clean_html_text(str(cert.get("issuer") or ""))
+        if iss and iss.lower() not in seen_org:
+            seen_org.add(iss.lower())
+            orgs.append(iss)
+
+    institutions: list[str] = []
+    seen_inst: set[str] = set()
+    for edu in sections.get("education") or []:
+        sch = clean_html_text(str(edu.get("school") or ""))
+        if sch and sch.lower() not in seen_inst:
+            seen_inst.add(sch.lower())
+            institutions.append(sch)
+
+    credentials: list[str] = []
+    seen_cred: set[str] = set()
+    for edu in sections.get("education") or []:
+        deg = clean_html_text(str(edu.get("degree") or ""))
+        if deg and deg.lower() not in seen_cred:
+            seen_cred.add(deg.lower())
+            credentials.append(deg)
+    for cert in sections.get("certifications") or []:
+        cname = clean_html_text(str(cert.get("name") or ""))
+        if cname and cname.lower() not in seen_cred:
+            seen_cred.add(cname.lower())
+            credentials.append(cname)
+
+    # Supplement entities with NLTK POS proper-noun chunks when tagger is available
+    try:
+        import nltk  # type: ignore
+
+        text_sample = sections.get("full_text", "")[:2500]
+        if text_sample:
+            tokens = nltk.word_tokenize(text_sample)[:200]
+            tagged = nltk.pos_tag(tokens)
+            buf: list[str] = []
+            for word, pos in tagged:
+                if pos in {"NNP", "NNPS"} and len(word) > 1 and word.isalnum():
+                    buf.append(word)
+                else:
+                    if len(buf) >= 2:
+                        phrase = " ".join(buf)
+                        if (
+                            phrase.lower() not in seen_org
+                            and phrase.lower() not in seen_inst
+                            and any(k in phrase.lower() for k in ("university", "institute", "college", "school"))
+                        ):
+                            seen_inst.add(phrase.lower())
+                            institutions.append(phrase)
+                    buf = []
+    except Exception:
+        pass
+
+    technologies = _extract_canonical_skills(sections.get("full_text", ""))
+    return {
+        "organizations": orgs[:10],
+        "institutions": institutions[:8],
+        "credentials": credentials[:10],
+        "technologies": technologies[:24],
     }
 
 
@@ -705,6 +852,32 @@ def evaluate_resume_ats(
     target_corpus = cleaned_jd if mode == "jd_matched" else _select_role_benchmark(resolved_role).corpus
     cosine_sim = _compute_tfidf_similarity(capped_text, target_corpus, stopwords)
 
+    jd_struct = _extract_jd_structure(cleaned_jd, resolved_role, stopwords)
+    entities = _extract_named_entities(sections)
+
+    req_skills_list = jd_struct.get("required_skills") or []
+    pref_skills_list = jd_struct.get("preferred_skills") or []
+    required_matched = [s for s in req_skills_list if _match_keyword(s, resume_lower, resume_canonical_set)]
+    required_missing = [s for s in req_skills_list if not _match_keyword(s, resume_lower, resume_canonical_set)]
+    preferred_matched = [s for s in pref_skills_list if _match_keyword(s, resume_lower, resume_canonical_set)]
+    preferred_missing = [s for s in pref_skills_list if not _match_keyword(s, resume_lower, resume_canonical_set)]
+
+    ml_raw = train_ats_model.predict_ats_ml(full_text, target_corpus)
+    semantic_sim = float(ml_raw.get("lsa_semantic_similarity") or 0.0)
+    ml_metrics = ml_raw.get("model_metrics") or {}
+    ml_assessment: dict[str, Any] = {
+        "mode": mode,
+        "predicted_score": ml_raw.get("predicted_score") if mode == "jd_matched" else None,
+        "predicted_tier": ml_raw.get("predicted_tier") if mode == "jd_matched" else None,
+        "tier_probabilities": ml_raw.get("tier_probabilities") if mode == "jd_matched" else {},
+        "cv_accuracy_mean": ml_metrics.get("cv_accuracy_mean"),
+        "holdout_accuracy": ml_metrics.get("holdout_accuracy"),
+        "holdout_f1_macro": ml_metrics.get("holdout_f1_macro"),
+        "holdout_mae": ml_metrics.get("holdout_mae"),
+        "dataset_name": ml_metrics.get("dataset_name"),
+        "dataset_disclosure": ml_metrics.get("dataset_disclosure"),
+    }
+
     recommendations: list[AtsRecommendation] = []
     warnings: list[str] = []
 
@@ -714,47 +887,51 @@ def evaluate_resume_ats(
             "Duplicate keywords are ignored during scoring and reduce readability."
         )
 
-    # 1. Keyword Matching
+    # 1. Keyword Matching (never recommend fabricating unpossessed skills)
     kw_ratio = (len(matched_keywords) / max(1, len(target_keywords))) if target_keywords else 0.0
     kw_score = round(weights["keyword_matching"] * min(1.0, kw_ratio))
     kw_tips: list[str] = []
     if missing_keywords:
-        kw_tips.append(f"Incorporate missing target keywords where accurate: {', '.join(missing_keywords[:6])}.")
-        if kw_ratio < 0.65:
+        kw_tips.append(
+            f"Unmatched {('JD' if mode == 'jd_matched' else 'role')} terms (gap check only — add only skills you genuinely possess): "
+            f"{', '.join(missing_keywords[:6])}."
+        )
+        if mode == "jd_matched" and kw_ratio < 0.65:
             recommendations.append(
                 AtsRecommendation(
                     category="keyword_matching",
                     priority="high",
-                    title="Close critical keyword gaps",
+                    title="Review job keyword alignment gaps",
                     detail=(
-                        f"Your resume matches {len(matched_keywords)} of {len(target_keywords)} key terms. "
-                        f"Add verified experience with: {', '.join(missing_keywords[:6])}."
+                        f"Your resume covers {len(matched_keywords)} of {len(target_keywords)} target terms. "
+                        f"Missing from draft: {', '.join(missing_keywords[:6])}. Only surface any of these terms "
+                        "where you actually have hands-on project or work experience."
                     ),
                 )
             )
 
-    # 2. JD / Role TF-IDF Relevance
-    calibrated_cosine = min(1.0, cosine_sim / 0.48)
-    relevance_ratio = 0.65 * calibrated_cosine + 0.35 * kw_ratio
+    # 2. JD / Role TF-IDF & Semantic Relevance
+    calibrated_cosine = min(1.0, cosine_sim / 0.45)
+    relevance_ratio = 0.50 * calibrated_cosine + 0.25 * min(1.0, semantic_sim / 0.65) + 0.25 * kw_ratio
     rel_score = round(weights["jd_relevance"] * min(1.0, relevance_ratio))
     rel_tips: list[str] = []
     if mode == "role_baseline":
-        rel_tips.append("Paste a full target Job Description to benchmark TF-IDF alignment directly against the role.")
+        rel_tips.append("Paste a target Job Description to unlock JD-specific semantic matching and required skill coverage.")
     elif calibrated_cosine < 0.65:
-        rel_tips.append("Align your summary and top experience bullets with the language and responsibilities in the JD.")
+        rel_tips.append("Reflect authentic responsibilities from the job posting in your summary and most relevant bullets.")
         recommendations.append(
             AtsRecommendation(
                 category="jd_relevance",
                 priority="high" if calibrated_cosine < 0.4 else "medium",
-                title="Strengthen semantic alignment with Job Description",
+                title="Strengthen terminology alignment with Job Description",
                 detail=(
-                    f"TF-IDF cosine similarity is {cosine_sim:.2f}. Mirror core responsibilities and domain phrasing "
-                    f"from the job posting in your summary and most recent role."
+                    f"TF-IDF cosine similarity is {cosine_sim:.2f} (LSA semantic similarity {semantic_sim:.2f}). "
+                    "Express your real accomplishments using clear domain terminology matching the posting."
                 ),
             )
         )
 
-    # 3. Skills Depth & Relevance
+    # 3. Skills Depth & Coverage
     unique_skills_count = len(sections["skills"])
     skills_depth = min(1.0, unique_skills_count / 10.0)
     target_skill_hits = [kw for kw in target_keywords if kw.lower() in resume_canonical_set]
@@ -763,21 +940,21 @@ def evaluate_resume_ats(
     skills_score = round(weights["skills"] * min(1.0, skills_ratio))
     skills_tips: list[str] = []
     if unique_skills_count < 6:
-        skills_tips.append("Add at least 8–12 distinct, verifiable technical and domain skills.")
+        skills_tips.append("List your existing technical and domain skills cleanly (aim for 8–12 verified skills you hold).")
         recommendations.append(
             AtsRecommendation(
                 category="skills",
                 priority="high",
-                title="Expand your Skills section",
-                detail=f"Only {unique_skills_count} unique skill(s) listed. Aim for 8–14 structured competencies.",
+                title="Organize your verified Skills section",
+                detail=f"Only {unique_skills_count} skill(s) listed. Document all core languages, frameworks, and tools you already use.",
             )
         )
 
-    # 4. Experience Impact & Writing Quality
+    # 4. Experience & Project Impact / Relevance
     exp_list = [e for e in sections["experience"] if clean_html_text(str(e.get("role") or "")) or clean_html_text(str(e.get("desc") or ""))]
     proj_list = [p for p in sections["projects"] if clean_html_text(str(p.get("name") or "")) or clean_html_text(str(p.get("desc") or ""))]
 
-    impact_corpus = f"{sections['exp_text']} {sections['proj_text']}".strip()
+    impact_corpus = f"{sections['exp_text']} {sections['proj_text']} {sections['ach_text']}".strip()
     impact_tokens = {_normalize_token(t, lemmatizer) for t in _tokenize(impact_corpus)}
     matched_action_verbs = sorted(v for v in _ACTION_VERBS if v in impact_tokens)
     metrics_matches = _METRICS_RE.findall(impact_corpus)
@@ -796,37 +973,40 @@ def evaluate_resume_ats(
     else:
         history_presence = 0.0
 
+    # Project & Experience Relevance to target keywords
+    proj_rel_sim = _compute_tfidf_similarity(sections["proj_text"], target_corpus, stopwords) if sections["proj_text"] else 0.0
+    exp_rel_sim = _compute_tfidf_similarity(sections["exp_text"], target_corpus, stopwords) if sections["exp_text"] else 0.0
     verbs_ratio = min(1.0, len(matched_action_verbs) / 5.0)
     metrics_ratio = min(1.0, len(metrics_matches) / 3.0)
-    exp_ratio = 0.40 * history_presence + 0.30 * verbs_ratio + 0.30 * metrics_ratio
+    exp_ratio = 0.38 * history_presence + 0.27 * verbs_ratio + 0.25 * metrics_ratio + 0.10 * min(1.0, max(exp_rel_sim, proj_rel_sim) / 0.35)
     exp_score = round(weights["experience"] * min(1.0, exp_ratio))
     exp_tips: list[str] = []
 
     if not exp_list:
-        exp_tips.append("Add internships, freelance engagements, or full-time work history.")
+        exp_tips.append("Include internships, freelance engagements, open-source contributions, or relevant projects.")
         recommendations.append(
             AtsRecommendation(
                 category="experience",
                 priority="high" if not proj_list else "medium",
-                title="Add work experience or internship history",
-                detail="Recruiters and ATS systems weigh dated experience entries heavily.",
+                title="Document work experience, internships, or projects",
+                detail="ATS parsers weigh dated roles, internships, and concrete projects heavily.",
             )
         )
-    if len(metrics_matches) < 2:
-        exp_tips.append("Quantify impact using percentages, dollar figures, latency/time savings, or user scale.")
+    if len(metrics_matches) < 2 and (exp_list or proj_list):
+        exp_tips.append("Quantify real outcomes using scale, latency/time improvements, test coverage, or user counts.")
         recommendations.append(
             AtsRecommendation(
                 category="experience",
                 priority="high",
-                title="Add quantifiable achievement metrics",
+                title="Quantify existing accomplishments",
                 detail=(
-                    f"Detected {len(metrics_matches)} quantified metric(s). Include measurable results "
-                    "(e.g., 'Reduced API response time by 38%', 'Managed $250K quarterly pipeline')."
+                    f"Detected {len(metrics_matches)} metric(s). Where accurate to your work, highlight real numbers "
+                    "(latency, throughput, users, accuracy, or time saved)."
                 ),
             )
         )
-    if len(matched_action_verbs) < 3:
-        exp_tips.append("Start bullets with strong action verbs such as Architected, Automated, Led, or Reduced.")
+    if len(matched_action_verbs) < 3 and (exp_list or proj_list):
+        exp_tips.append("Open bullet points with strong action verbs such as Architected, Automated, Led, or Engineered.")
 
     # 5. Education & Credentials
     edu_list = [e for e in sections["education"] if clean_html_text(str(e.get("school") or "")) or clean_html_text(str(e.get("degree") or ""))]
@@ -852,11 +1032,11 @@ def evaluate_resume_ats(
                 category="education",
                 priority="medium",
                 title="Complete your Education details",
-                detail="Provide both institution name and degree title (or coursework/certifications).",
+                detail="Provide your actual institution name and degree title (or certifications).",
             )
         )
 
-    # 6. Resume Structure & ATS Readability
+    # 6. Resume Structure & ATS Parsing Compatibility
     has_name = bool(sections["name"])
     has_valid_email = bool(_EMAIL_RE.match(sections["email"]))
     has_phone = len(re.sub(r"\D", "", sections["phone"])) >= 7
@@ -893,6 +1073,26 @@ def evaluate_resume_ats(
     struct_score = round(weights["structure_readability"] * min(1.0, struct_ratio))
     struct_tips: list[str] = []
 
+    formatting_issues: list[str] = []
+    if not has_name:
+        formatting_issues.append("Candidate name is missing from resume header.")
+    if not has_valid_email:
+        formatting_issues.append("Valid contact email address is missing or malformed.")
+    if not has_phone:
+        formatting_issues.append("Reachable phone number missing from contact header.")
+    if not sections["skills"]:
+        formatting_issues.append("Skills section is empty.")
+    if not exp_list and not proj_list:
+        formatting_issues.append("Neither Work Experience nor Projects section contains entries.")
+    if summary_words == 0:
+        formatting_issues.append("Professional summary is missing.")
+    if word_count > 1250:
+        formatting_issues.append(f"Word count ({word_count}) is dense; consider trimming to 1–2 concise pages.")
+    elif word_count < 90:
+        formatting_issues.append(f"Word count ({word_count}) is very sparse for standard ATS extraction.")
+    if stuffed_keywords:
+        formatting_issues.append(f"Keyword repetition warning on: {', '.join(stuffed_keywords[:4])}.")
+
     if contact_sub < 1.0:
         struct_tips.append("Complete Name, valid Email, Phone, and Location in your contact header.")
         recommendations.append(
@@ -904,9 +1104,55 @@ def evaluate_resume_ats(
             )
         )
     if summary_sub < 1.0:
-        struct_tips.append(f"Keep your summary between 25–110 words (currently {summary_words} words).")
+        struct_tips.append(f"Keep your summary concise (25–110 words; currently {summary_words} words).")
     if not sections["links"]:
-        struct_tips.append("Include a LinkedIn, GitHub, or portfolio link to strengthen verification.")
+        struct_tips.append("Include a GitHub, LinkedIn, or portfolio link if available.")
+
+    # Compute Separated Sub-Scores (Independent Python Computation)
+    # A. General Resume Quality (strictly independent of any JD!)
+    general_quality_score = max(
+        0,
+        min(
+            100,
+            round(
+                100
+                * (
+                    0.22 * struct_ratio
+                    + 0.20 * skills_depth
+                    + 0.30 * (0.45 * history_presence + 0.30 * verbs_ratio + 0.25 * metrics_ratio)
+                    + 0.13 * min(1.0, edu_ratio)
+                    + 0.15 * summary_sub
+                )
+            ),
+        ),
+    )
+
+    # B. ATS Parsing Compatibility (clean machine readability + contact + sections + no stuffing)
+    parsing_compat_ratio = max(
+        0.0,
+        0.35 * contact_sub
+        + 0.25 * (1.0 if sections["skills"] and (exp_list or proj_list) else 0.45)
+        + 0.20 * length_sub
+        + 0.20 * (1.0 if not stuffed_keywords else max(0.0, 1.0 - 0.3 * len(stuffed_keywords))),
+    )
+    parsing_compatibility_score = max(0, min(100, round(parsing_compat_ratio * 100)))
+
+    # C. Job-Specific Match Score (ONLY present when a real JD is supplied!)
+    job_match_score: int | None = None
+    if mode == "jd_matched":
+        req_cov = (
+            len(required_matched) / max(1, len(req_skills_list))
+            if req_skills_list
+            else kw_ratio
+        )
+        jm_ratio = (
+            0.38 * req_cov
+            + 0.22 * kw_ratio
+            + 0.22 * calibrated_cosine
+            + 0.10 * min(1.0, semantic_sim / 0.65)
+            + 0.08 * min(1.0, max(exp_rel_sim, proj_rel_sim) / 0.35)
+        )
+        job_match_score = max(0, min(100, round(jm_ratio * 100)))
 
     categories = [
         AtsCategoryScore(
@@ -923,13 +1169,13 @@ def evaluate_resume_ats(
         ),
         AtsCategoryScore(
             key="jd_relevance",
-            label="JD Semantic Relevance" if mode == "jd_matched" else "Role Alignment (TF-IDF)",
+            label="JD Semantic Relevance" if mode == "jd_matched" else "Role Alignment (TF-IDF + LSA)",
             score=min(weights["jd_relevance"], rel_score),
             max_score=weights["jd_relevance"],
             percentage=round((min(weights["jd_relevance"], rel_score) / weights["jd_relevance"]) * 100, 1),
             explanation=(
-                f"TF-IDF bigram cosine similarity: {cosine_sim:.2f} "
-                f"(duplicate keyword repetition capped before vectorization)."
+                f"TF-IDF cosine: {cosine_sim:.2f} • LSA semantic embedding: {semantic_sim:.2f} "
+                "(duplicate keyword stuffing capped)."
             ),
             tips=rel_tips,
         ),
@@ -947,13 +1193,13 @@ def evaluate_resume_ats(
         ),
         AtsCategoryScore(
             key="experience",
-            label="Experience & Impact",
+            label="Experience, Projects & Impact",
             score=min(weights["experience"], exp_score),
             max_score=weights["experience"],
             percentage=round((min(weights["experience"], exp_score) / weights["experience"]) * 100, 1),
             explanation=(
-                f"{len(exp_list)} experience entry/entries, {len(matched_action_verbs)} unique action verbs, "
-                f"and {len(metrics_matches)} quantified metric(s)."
+                f"{len(exp_list)} role(s), {len(proj_list)} project(s), {len(matched_action_verbs)} action verbs, "
+                f"{len(metrics_matches)} quantified metric(s)."
             ),
             tips=exp_tips,
         ),
@@ -998,14 +1244,26 @@ def evaluate_resume_ats(
 
     return AtsEvaluateResponse(
         overall_score=overall_score,
+        general_quality_score=general_quality_score,
+        parsing_compatibility_score=parsing_compatibility_score,
+        job_match_score=job_match_score,
         readiness_band=band,
         mode=mode,
         target_role_used=resolved_role,
         tfidf_cosine_similarity=cosine_sim,
+        semantic_embedding_similarity=semantic_sim,
         categories=categories,
         matched_keywords=matched_keywords,
         missing_keywords=missing_keywords,
+        required_skills_matched=required_matched,
+        required_skills_missing=required_missing,
+        preferred_skills_matched=preferred_matched,
+        preferred_skills_missing=preferred_missing,
         stuffed_keywords=stuffed_keywords,
+        formatting_issues=formatting_issues,
+        extracted_entities=entities,
+        jd_analysis=jd_struct,
+        ml_assessment=ml_assessment,
         warnings=warnings,
         recommendations=recommendations[:8],
         stats={
@@ -1017,6 +1275,9 @@ def evaluate_resume_ats(
             "experience_count": len(exp_list),
             "education_count": len(edu_list),
             "projects_count": len(proj_list),
+            "achievements_count": len(sections["achievements"]),
+            "project_relevance_cosine": round(proj_rel_sim, 3),
+            "experience_relevance_cosine": round(exp_rel_sim, 3),
         },
         weights_used=weights,
         methodology_note=METHODOLOGY_NOTE,
