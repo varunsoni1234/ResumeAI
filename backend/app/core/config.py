@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite"
     GEMINI_TIMEOUT_SECONDS: float = 25.0
 
+    # Optional GitHub token for higher API rate limits (public read-only API works without it)
+    GITHUB_TOKEN: str = ""
+    RATE_LIMIT_ENABLED: bool = True
+
     # Separate Admin Dashboard Authentication (never shared with Firebase user login)
     ADMIN_JWT_SECRET: str = ""
     ADMIN_JWT_EXPIRE_MINUTES: int = 480
