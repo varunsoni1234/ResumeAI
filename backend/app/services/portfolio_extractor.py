@@ -175,6 +175,22 @@ def _http_get_with_retry(
     raise last_exc
 
 
+_EMOJI_SYMBOL_RE = re.compile(r"[\U0001F300-\U0001FAFF\u2600-\u27BF]+")
+
+
+def _clean_markdown_inline(raw_text: str) -> str:
+    """Strip inline Markdown tokens (**bold**, ## headings, links, badges) and decorative emojis."""
+    txt = raw_text or ""
+    txt = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", txt)
+    txt = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", txt)
+    txt = ats_engine.clean_html_text(txt)
+    txt = _EMOJI_SYMBOL_RE.sub(" ", txt)
+    txt = re.sub(r"(^|\s)#{1,6}\s*", r"\1", txt)
+    txt = re.sub(r"[*_`~]{1,3}", " ", txt)
+    txt = re.sub(r"\s+", " ", txt).strip()
+    return txt
+
+
 def _clean_readme_excerpt(raw_markdown: str, max_chars: int = 240) -> str:
     """Strip Markdown images, badges, HTML, and headers from README text into a readable summary."""
     txt = raw_markdown or ""
@@ -183,7 +199,7 @@ def _clean_readme_excerpt(raw_markdown: str, max_chars: int = 240) -> str:
     txt = ats_engine.clean_html_text(txt)
     lines = []
     for raw_line in txt.splitlines():
-        line = re.sub(r"^[#>*`\-\s]+", "", raw_line).strip()
+        line = _clean_markdown_inline(re.sub(r"^[#>*`\-\s]+", "", raw_line))
         if len(line) < 25:
             continue
         if line.lower().startswith(("license", "copyright", "table of contents", "installation", "usage")):
@@ -481,13 +497,16 @@ def _extract_github(
             skills.append(tok)
     dupes_removed += max(0, skills_before - len(skills))
 
-    bio = str(profile.get("bio") or "").strip() or None
+    raw_bio = str(profile.get("bio") or "").strip()
+    bio = _clean_markdown_inline(raw_bio) if raw_bio else None
     if bio:
         skills = _merge_skills(skills, ats_engine._extract_canonical_skills(bio))
 
     public_email = str(profile.get("email") or "").strip() or None
 
-    discovered_links: dict[str, str] = {}
+    discovered_links: dict[str, str] = {
+        "github": f"https://github.com/{resolved_login}",
+    }
     blog = str(profile.get("blog") or "").strip()
     if blog:
         try:
