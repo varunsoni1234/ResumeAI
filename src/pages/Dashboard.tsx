@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { api, type ResumeRecord } from "@/lib/api";
-import { themeMeta, defaultResumeData } from "@/features/resume-builder/data";
+import { themeMeta, createCleanUserResumeData, isSampleResumeData } from "@/features/resume-builder/data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -83,7 +83,11 @@ const Dashboard = () => {
       const raw = localStorage.getItem(LOCAL_STORAGE_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
-        if (parsed.data && (parsed.data.name || parsed.data.summary)) {
+        if (
+          parsed.data &&
+          !isSampleResumeData(parsed.data) &&
+          (parsed.data.name || parsed.data.summary || parsed.data.skills)
+        ) {
           setHasLocalDraft(true);
         }
       }
@@ -162,10 +166,15 @@ const Dashboard = () => {
       if (!raw) return;
       const parsed = JSON.parse(raw);
 
+      const draftData =
+        parsed.data && !isSampleResumeData(parsed.data)
+          ? parsed.data
+          : createCleanUserResumeData(profile?.full_name || user.displayName, profile?.email || user.email);
+
       const created = await api.createResume({
-        title: parsed.data?.name ? `${parsed.data.name}'s Resume` : "Imported Draft",
+        title: draftData.name ? `${draftData.name}'s Resume` : "Imported Draft",
         theme: "classic",
-        data: parsed.data || defaultResumeData,
+        data: draftData,
         styling: {
           customAccent: parsed.customAccent,
           customTextColor: parsed.customTextColor,
@@ -200,10 +209,14 @@ const Dashboard = () => {
     }
 
     try {
+      const cleanData = createCleanUserResumeData(
+        profile?.full_name || user.displayName,
+        profile?.email || user.email,
+      );
       const created = await api.createResume({
         title: "Untitled Resume",
         theme: "classic",
-        data: defaultResumeData,
+        data: cleanData,
         styling: {},
       });
       toast.success("Created new resume!");
