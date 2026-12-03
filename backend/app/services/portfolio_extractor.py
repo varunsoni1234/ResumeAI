@@ -97,10 +97,20 @@ def validate_public_http_url(raw_url: str) -> str:
 
     # DNS resolution check (ensures host does not resolve to internal address)
     port = 443 if parsed.scheme == "https" else 80
-    try:
-        infos = socket.getaddrinfo(host, port)
-    except socket.gaierror as exc:
-        raise _UnsafeUrlError(f"Could not resolve hostname: {host}") from exc
+    infos = None
+    last_gai_exc: socket.gaierror | None = None
+    for dns_attempt in range(2):
+        try:
+            infos = socket.getaddrinfo(host, port)
+            break
+        except socket.gaierror as exc:
+            last_gai_exc = exc
+            if dns_attempt == 0 and not os.getenv("PYTEST_CURRENT_TEST"):
+                time.sleep(0.15)
+                continue
+            raise _UnsafeUrlError(f"Could not resolve hostname: {host}") from last_gai_exc
+    if not infos:
+        raise _UnsafeUrlError(f"Could not resolve hostname: {host}")
 
     for info in infos:
         resolved_ip = info[4][0]
