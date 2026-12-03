@@ -1,9 +1,14 @@
 from __future__ import annotations
 
+import base64
+from datetime import datetime, timezone
 import ipaddress
+import json
 import logging
+import os
 import re
 import socket
+import time
 from urllib.parse import urlparse
 from bs4 import BeautifulSoup
 import httpx
@@ -16,6 +21,7 @@ from app.schemas.portfolio import (
     ExtractedProjectItem,
     ExtractedResumeDraft,
     ExtractedSourceStatus,
+    GitHubContributionSummary,
     PortfolioExtractRequest,
     PortfolioExtractResponse,
 )
@@ -23,8 +29,8 @@ from app.services import ats_engine, gemini_service
 
 logger = logging.getLogger(__name__)
 
-_HTTP_TIMEOUT = httpx.Timeout(10.0, connect=5.0)
-_USER_AGENT = "ResumeAI-PortfolioExtractor/1.0 (+public-profile-reader)"
+_HTTP_TIMEOUT = httpx.Timeout(12.0, connect=5.0)
+_USER_AGENT = "ResumeAI-PortfolioExtractor/2.0 (+public-profile-reader)"
 _EMAIL_IN_TEXT_RE = re.compile(r"\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b")
 _BLOCKED_HOSTNAMES = {"localhost", "metadata.google.internal", "169.254.169.254"}
 
@@ -141,7 +147,67 @@ def _merge_projects(
     return merged
 
 
-def _extract_github(raw_url: str, client: httpx.Client) -> tuple[ExtractedSourceStatus, dict]:
+def _http_get_with_retry(
+    client: httpx.Client,
+    url: str,
+    headers: dict[str, str],
+    follow_redirects: bool = True,
+    max_retries: int = 2,
+) -> httpx.Response:
+    """Perform HTTP GET with transient backoff retries on network errors or 502/503/504."""
+    last_exc: Exception | None = None
+    for attempt in range(max_retries + 1):
+        try:
+            resp = client.get(url, headers=headers, follow_redirects=follow_redirects)
+            if resp.status_code in {502, 503, 504} and attempt < max_retries:
+                if not os.getenv("PYTEST_CURRENT_TEST"):
+                    time.sleep(0.25 * (attempt + 1))
+                continue
+            return resp
+        except httpx.HTTPError as exc:
+            last_exc = exc
+            if attempt < max_retries:
+                if not os.getenv("PYTEST_CURRENT_TEST"):
+                    time.sleep(0.25 * (attempt + 1))
+                continue
+            raise
+    assert last_exc is not None
+    raise last_exc
+
+
+def _clean_readme_excerpt(raw_markdown: str, max_chars: int = 240) -> str:
+    """Strip Markdown images, badges, HTML, and headers from README text into a readable summary."""
+    txt = raw_markdown or ""
+    txt = re.sub(r"!\[[^\]]*\]\([^)]*\)", " ", txt)
+    txt = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", txt)
+    txt = ats_engine.clean_html_text(txt)
+    lines = []
+    for raw_line in txt.splitlines():
+        line = re.sub(r"^[#>*`\-\s]+", "", raw_line).strip()
+        if len(line) < 25:
+            continue
+        if line.lower().startswith(("license", "copyright", "table of contents", "installation", "usage")):
+            continue
+        lines.append(line)
+        if len(" ".join(lines)) >= max_chars:
+            break
+    combined = re.sub(r"\s+", " ", " ".join(lines)).strip()
+    return combined[:max_chars].rstrip()
+
+
+def _parse_rate_limit_remaining(headers: httpx.Headers) -> int | None:
+    raw = headers.get("x-ratelimit-remaining")
+    if raw is not None and raw.isdigit():
+        return int(raw)
+    return None
+
+
+def _extract_github(
+    raw_url: str,
+    client: httpx.Client,
+    settings: Settings | None = None,
+) -> tuple[ExtractedSourceStatus, dict, int]:
+    dupes_removed = 0
     try:
         safe_url = validate_public_http_url(raw_url)
     except _UnsafeUrlError as exc:
@@ -154,6 +220,7 @@ def _extract_github(raw_url: str, client: httpx.Client) -> tuple[ExtractedSource
                 items_found=0,
             ),
             {},
+            0,
         )
 
     parsed = urlparse(safe_url)
@@ -167,6 +234,7 @@ def _extract_github(raw_url: str, client: httpx.Client) -> tuple[ExtractedSource
                 items_found=0,
             ),
             {},
+            0,
         )
 
     segments = [seg for seg in parsed.path.split("/") if seg]
@@ -180,16 +248,26 @@ def _extract_github(raw_url: str, client: httpx.Client) -> tuple[ExtractedSource
                 items_found=0,
             ),
             {},
+            0,
         )
 
     username = segments[0]
+    cfg = settings or get_settings()
     gh_headers = {
         "User-Agent": _USER_AGENT,
         "Accept": "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
     }
+    if (cfg.GITHUB_TOKEN or "").strip():
+        gh_headers["Authorization"] = f"Bearer {cfg.GITHUB_TOKEN.strip()}"
 
     try:
-        user_resp = client.get(f"https://api.github.com/users/{username}", headers=gh_headers)
+        user_resp = _http_get_with_retry(
+            client,
+            f"https://api.github.com/users/{username}",
+            headers=gh_headers,
+            follow_redirects=False,
+        )
     except httpx.HTTPError as exc:
         return (
             ExtractedSourceStatus(
@@ -200,8 +278,10 @@ def _extract_github(raw_url: str, client: httpx.Client) -> tuple[ExtractedSource
                 items_found=0,
             ),
             {},
+            0,
         )
 
+    rate_remaining = _parse_rate_limit_remaining(user_resp.headers)
     if user_resp.status_code == 404:
         return (
             ExtractedSourceStatus(
@@ -212,17 +292,24 @@ def _extract_github(raw_url: str, client: httpx.Client) -> tuple[ExtractedSource
                 items_found=0,
             ),
             {},
+            0,
         )
     if user_resp.status_code in (403, 429):
+        reset_raw = user_resp.headers.get("x-ratelimit-reset")
+        reset_note = ""
+        if reset_raw and reset_raw.isdigit():
+            wait_sec = max(1, int(reset_raw) - int(datetime.now(timezone.utc).timestamp()))
+            reset_note = f" Resets in ~{max(1, wait_sec // 60)} min."
         return (
             ExtractedSourceStatus(
                 url=safe_url,
                 platform="github",
                 status="inaccessible",
-                message="GitHub API rate limit or access restriction encountered; try again shortly.",
+                message=f"GitHub API rate limit or access restriction encountered.{reset_note} Add GITHUB_TOKEN in backend/.env or retry shortly.",
                 items_found=0,
             ),
             {},
+            0,
         )
     if user_resp.status_code >= 400:
         return (
@@ -234,75 +321,171 @@ def _extract_github(raw_url: str, client: httpx.Client) -> tuple[ExtractedSource
                 items_found=0,
             ),
             {},
+            0,
         )
 
     profile = user_resp.json()
+    resolved_login = str(profile.get("login") or username).strip()
     skills: list[str] = []
     projects: list[ExtractedProjectItem] = []
 
     try:
-        repos_resp = client.get(
-            f"https://api.github.com/users/{username}/repos?sort=updated&per_page=15&type=owner",
+        repos_resp = _http_get_with_retry(
+            client,
+            f"https://api.github.com/users/{resolved_login}/repos?sort=updated&per_page=15&type=owner",
             headers=gh_headers,
+            follow_redirects=False,
         )
-        repos = repos_resp.json() if repos_resp.status_code == 200 and isinstance(repos_resp.json(), list) else []
+        if repos_resp.status_code == 200 and isinstance(repos_resp.json(), list):
+            repos = repos_resp.json()
+            rate_remaining = _parse_rate_limit_remaining(repos_resp.headers) or rate_remaining
+        else:
+            repos = []
     except httpx.HTTPError:
         repos = []
 
     non_fork_repos = [r for r in repos if isinstance(r, dict) and not r.get("fork")]
     candidate_repos = non_fork_repos or [r for r in repos if isinstance(r, dict)]
 
+    # Deduplicate repos by lowercase name while sorting
+    dedup_repos: list[dict] = []
+    seen_repo_names: set[str] = set()
+    for repo in candidate_repos:
+        r_key = str(repo.get("name") or "").strip().lower()
+        if not r_key:
+            continue
+        if r_key in seen_repo_names:
+            dupes_removed += 1
+            continue
+        seen_repo_names.add(r_key)
+        dedup_repos.append(repo)
+
     # If a specific repo path was provided, prioritize that repo at top
     if len(segments) >= 2:
         target_repo_name = segments[1].lower()
-        candidate_repos.sort(
+        dedup_repos.sort(
             key=lambda r: (0 if str(r.get("name", "")).lower() == target_repo_name else 1, -(r.get("stargazers_count") or 0))
         )
     else:
-        candidate_repos.sort(key=lambda r: -(r.get("stargazers_count") or 0))
+        dedup_repos.sort(key=lambda r: -(r.get("stargazers_count") or 0))
 
     raw_skill_tokens: list[str] = []
-    for repo in candidate_repos[:6]:
+    aggregate_languages: dict[str, int] = {}
+
+    for idx, repo in enumerate(dedup_repos[:6]):
         repo_name = str(repo.get("name") or "").strip()
-        if not repo_name:
-            continue
         lang = str(repo.get("language") or "").strip()
         topics = [str(t).strip() for t in (repo.get("topics") or []) if str(t).strip()]
         desc = str(repo.get("description") or "").strip()
         stars = int(repo.get("stargazers_count") or 0)
+        repo_url = str(repo.get("html_url") or f"https://github.com/{resolved_login}/{repo_name}").strip()
 
-        if lang:
-            raw_skill_tokens.append(lang)
+        repo_languages: list[str] = [lang] if lang else []
+        readme_summary = ""
+
+        # Enrich top 4 repos via official /languages and /readme endpoints when rate limit permits
+        if idx < 4 and (rate_remaining is None or rate_remaining > 8):
+            try:
+                lang_resp = client.get(
+                    f"https://api.github.com/repos/{resolved_login}/{repo_name}/languages",
+                    headers=gh_headers,
+                )
+                if lang_resp.status_code == 200 and isinstance(lang_resp.json(), dict):
+                    lang_bytes = lang_resp.json()
+                    for l_name, l_bytes in lang_bytes.items():
+                        if isinstance(l_bytes, (int, float)) and l_name:
+                            aggregate_languages[l_name] = aggregate_languages.get(l_name, 0) + int(l_bytes)
+                            if l_name not in repo_languages:
+                                repo_languages.append(l_name)
+                    rate_remaining = _parse_rate_limit_remaining(lang_resp.headers) or rate_remaining
+            except httpx.HTTPError:
+                pass
+
+            try:
+                rd_resp = client.get(
+                    f"https://api.github.com/repos/{resolved_login}/{repo_name}/readme",
+                    headers=gh_headers,
+                )
+                if rd_resp.status_code == 200 and isinstance(rd_resp.json(), dict):
+                    encoded = str(rd_resp.json().get("content") or "")
+                    if encoded:
+                        decoded_md = base64.b64decode(encoded).decode("utf-8", errors="ignore")
+                        readme_summary = _clean_readme_excerpt(decoded_md)
+                        if readme_summary:
+                            raw_skill_tokens.extend(ats_engine._extract_canonical_skills(decoded_md[:4000]))
+                    rate_remaining = _parse_rate_limit_remaining(rd_resp.headers) or rate_remaining
+            except Exception:
+                pass
+
+        raw_skill_tokens.extend(repo_languages[:5])
         raw_skill_tokens.extend(topics[:6])
         if desc:
             raw_skill_tokens.extend(ats_engine._extract_canonical_skills(desc))
 
         tech_list: list[str] = []
-        for item in ([lang] if lang else []) + topics[:4]:
-            if item and item not in tech_list:
+        for item in repo_languages[:4] + topics[:4]:
+            if item and item.lower() not in {t.lower() for t in tech_list}:
                 tech_list.append(item)
 
         star_note = f" ({stars}★ on GitHub)" if stars > 0 else ""
-        full_desc = f"• {desc or f'Public open-source repository for {repo_name}'}{star_note}".strip()
+        base_desc = desc or readme_summary or f"Public repository for {repo_name}"
+        full_desc = f"• {base_desc}{star_note}".strip()
         if not full_desc.endswith("."):
             full_desc += "."
+        if readme_summary and desc and readme_summary.lower() not in desc.lower():
+            full_desc = f"{full_desc}\n• {readme_summary}"
+            if not full_desc.endswith("."):
+                full_desc += "."
 
         projects.append(
             ExtractedProjectItem(
                 name=repo_name.replace("-", " ").replace("_", " ").title(),
                 tech=", ".join(tech_list) or "GitHub Repository",
                 desc=full_desc,
+                url=repo_url,
+                stars=stars,
+                languages=repo_languages[:6],
+                readme_summary=readme_summary,
             )
         )
 
+    # Fetch recent public contribution activity if rate limit permits
+    recent_events = 0
+    push_events = 0
+    pr_events = 0
+    if rate_remaining is None or rate_remaining > 5:
+        try:
+            ev_resp = client.get(
+                f"https://api.github.com/users/{resolved_login}/events/public?per_page=30",
+                headers=gh_headers,
+            )
+            if ev_resp.status_code == 200 and isinstance(ev_resp.json(), list):
+                events = ev_resp.json()
+                recent_events = len(events)
+                for ev in events:
+                    if not isinstance(ev, dict):
+                        continue
+                    etype = str(ev.get("type") or "")
+                    if etype == "PushEvent":
+                        push_events += 1
+                    elif etype in {"PullRequestEvent", "PullRequestReviewEvent"}:
+                        pr_events += 1
+                rate_remaining = _parse_rate_limit_remaining(ev_resp.headers) or rate_remaining
+        except httpx.HTTPError:
+            pass
+
+    skills_before = len(raw_skill_tokens)
     skills = _merge_skills(skills, ats_engine._extract_canonical_skills(" ".join(raw_skill_tokens)) or raw_skill_tokens)
     for tok in raw_skill_tokens:
-        if len(skills) < 16 and tok.lower() not in {s.lower() for s in skills}:
+        if len(skills) < 20 and tok.lower() not in {s.lower() for s in skills}:
             skills.append(tok)
+    dupes_removed += max(0, skills_before - len(skills))
 
     bio = str(profile.get("bio") or "").strip() or None
     if bio:
         skills = _merge_skills(skills, ats_engine._extract_canonical_skills(bio))
+
+    public_email = str(profile.get("email") or "").strip() or None
 
     discovered_links: dict[str, str] = {}
     blog = str(profile.get("blog") or "").strip()
@@ -312,12 +495,25 @@ def _extract_github(raw_url: str, client: httpx.Client) -> tuple[ExtractedSource
         except _UnsafeUrlError:
             pass
 
+    sorted_top_langs = dict(sorted(aggregate_languages.items(), key=lambda kv: -kv[1])[:8])
+    github_stats = GitHubContributionSummary(
+        username=resolved_login,
+        public_repos=int(profile.get("public_repos") or len(dedup_repos)),
+        followers=int(profile.get("followers") or 0),
+        recent_public_events=recent_events,
+        push_events=push_events,
+        pr_events=pr_events,
+        top_languages=sorted_top_langs,
+        rate_limit_remaining=rate_remaining,
+    )
+
     items_found = len(projects) + len(skills)
     status_val = "extracted" if (projects or skills or profile.get("name")) else "partial"
     msg = (
-        f"Extracted {len(projects)} repository project(s) and {len(skills)} technical skill(s) from GitHub @{username}."
+        f"Extracted {len(projects)} repository project(s) and {len(skills)} technical skill(s) from GitHub @{resolved_login}"
+        + (f" ({recent_events} recent public events)." if recent_events > 0 else ".")
         if status_val == "extracted"
-        else f"Found GitHub profile '@{username}', but no public repositories or skills were listed."
+        else f"Found GitHub profile '@{resolved_login}', but no public repositories or skills were listed."
     )
 
     return (
@@ -330,12 +526,16 @@ def _extract_github(raw_url: str, client: httpx.Client) -> tuple[ExtractedSource
         ),
         {
             "name": str(profile.get("name") or "").strip() or None,
+            "username": resolved_login,
+            "email": public_email,
             "location": str(profile.get("location") or "").strip() or None,
             "summary": bio,
             "skills": skills,
             "projects": projects,
             "discovered_links": discovered_links,
+            "github_stats": github_stats,
         },
+        dupes_removed,
     )
 
 
@@ -567,7 +767,8 @@ def _extract_website(
         )
 
     try:
-        resp = client.get(
+        resp = _http_get_with_retry(
+            client,
             safe_url,
             headers={"User-Agent": _USER_AGENT, "Accept": "text/html,application/xhtml+xml"},
             follow_redirects=True,
@@ -626,6 +827,27 @@ def _extract_website(
         )
 
     soup = BeautifulSoup(resp.text or "", "html.parser")
+
+    # Inspect JSON-LD Person schema metadata before stripping <script> tags
+    ld_name: str | None = None
+    ld_headline: str | None = None
+    ld_email: str | None = None
+    for ld_script in soup.find_all("script", attrs={"type": "application/ld+json"}):
+        try:
+            raw_ld = ld_script.string or ld_script.get_text() or ""
+            parsed_ld = json.loads(raw_ld)
+            nodes = parsed_ld if isinstance(parsed_ld, list) else (parsed_ld.get("@graph") if isinstance(parsed_ld, dict) and "@graph" in parsed_ld else [parsed_ld])
+            for node in nodes:
+                if isinstance(node, dict) and str(node.get("@type") or "").lower() == "person":
+                    if node.get("name") and not ld_name:
+                        ld_name = str(node["name"]).strip()
+                    if node.get("jobTitle") and not ld_headline:
+                        ld_headline = str(node["jobTitle"]).strip()
+                    if node.get("email") and not ld_email:
+                        ld_email = str(node["email"]).replace("mailto:", "").strip()
+        except Exception:
+            continue
+
     for noisy in soup(["script", "style", "noscript", "svg", "iframe", "template"]):
         noisy.decompose()
 
@@ -682,16 +904,18 @@ def _extract_website(
         )
 
     refined, ai_used = _refine_text_with_gemini_or_heuristics(visible_text, use_ai, settings)
-    if mailto_email and not refined.get("email"):
-        refined["email"] = mailto_email
+    if (mailto_email or ld_email) and not refined.get("email"):
+        refined["email"] = mailto_email or ld_email
+    if ld_headline and not refined.get("headline"):
+        refined["headline"] = ld_headline
     refined["discovered_links"] = discovered_links
 
     generic_site_words = {
         "home", "welcome", "portfolio", "example", "domain", "website", "site",
         "app", "page", "untitled", "blog", "docs", "documentation", "login", "index",
     }
-    name_guess = None
-    if title_text:
+    name_guess = ld_name
+    if not name_guess and title_text:
         head = re.split(r"\s*[|\-–—:]\s*", title_text)[0].strip()
         head_words = [w.lower().strip(".,!?") for w in head.split()]
         if 2 <= len(head_words) <= 4 and not any(w in generic_site_words for w in head_words):
@@ -735,9 +959,13 @@ def extract_portfolio(
     cfg = settings or get_settings()
     sources: list[ExtractedSourceStatus] = []
     warnings: list[str] = []
+    errors: list[str] = []
     ai_refined = False
+    duplicates_removed = 0
 
     merged_name: str | None = None
+    merged_username: str | None = None
+    merged_headline: str | None = None
     merged_email: str | None = None
     merged_location: str | None = None
     merged_summary: str | None = None
@@ -746,24 +974,36 @@ def extract_portfolio(
     merged_projects: list[ExtractedProjectItem] = []
     merged_education: list[ExtractedEducationItem] = []
     discovered_links: dict[str, str] = {}
+    github_stats: GitHubContributionSummary | None = None
 
     def _absorb(payload: dict) -> None:
-        nonlocal merged_name, merged_email, merged_location, merged_summary, merged_skills
-        nonlocal merged_projects, merged_experience, merged_education
+        nonlocal merged_name, merged_username, merged_headline, merged_email, merged_location
+        nonlocal merged_summary, merged_skills, merged_projects, merged_experience, merged_education
+        nonlocal duplicates_removed, github_stats
         if not payload:
             return
         if not merged_name and payload.get("name"):
             merged_name = payload["name"]
+        if not merged_username and payload.get("username"):
+            merged_username = payload["username"]
+        if not merged_headline and payload.get("headline"):
+            merged_headline = payload["headline"]
         if not merged_email and payload.get("email"):
             merged_email = payload["email"]
         if not merged_location and payload.get("location"):
             merged_location = payload["location"]
         if payload.get("summary") and (not merged_summary or len(payload["summary"]) > len(merged_summary)):
             merged_summary = payload["summary"]
+        if payload.get("github_stats") and github_stats is None:
+            github_stats = payload["github_stats"]
         if payload.get("skills"):
+            before_cnt = len(merged_skills) + len(payload["skills"])
             merged_skills = _merge_skills(merged_skills, payload["skills"])
+            duplicates_removed += max(0, before_cnt - len(merged_skills))
         if payload.get("projects"):
+            before_p = len(merged_projects) + len(payload["projects"])
             merged_projects = _merge_projects(merged_projects, payload["projects"])
+            duplicates_removed += max(0, before_p - len(merged_projects))
         for exp in payload.get("experience") or []:
             if exp not in merged_experience:
                 merged_experience.append(exp)
@@ -778,11 +1018,13 @@ def extract_portfolio(
 
     try:
         if req.github and req.github.strip():
-            status_obj, payload = _extract_github(req.github, client)
+            status_obj, payload, gh_dupes = _extract_github(req.github, client, cfg)
+            duplicates_removed += gh_dupes
             sources.append(status_obj)
             _absorb(payload)
             if status_obj.status == "inaccessible":
                 warnings.append(status_obj.message)
+                errors.append(status_obj.message)
 
         if req.linkedin and req.linkedin.strip():
             status_obj, payload = _extract_linkedin_permitted(req.linkedin, client)
@@ -790,12 +1032,15 @@ def extract_portfolio(
             _absorb(payload)
             if status_obj.status in {"permitted_only", "inaccessible"}:
                 warnings.append(status_obj.message)
+                if status_obj.status == "inaccessible":
+                    errors.append(status_obj.message)
 
         seen_site_urls: set[str] = set()
         for platform, raw_link in (("portfolio", req.portfolio), ("website", req.website)):
             if raw_link and raw_link.strip():
                 normalized_key = raw_link.strip().lower().rstrip("/")
                 if normalized_key in seen_site_urls:
+                    duplicates_removed += 1
                     continue
                 seen_site_urls.add(normalized_key)
                 status_obj, payload, used_ai = _extract_website(
@@ -804,12 +1049,16 @@ def extract_portfolio(
                 sources.append(status_obj)
                 _absorb(payload)
                 ai_refined = ai_refined or used_ai
-                if status_obj.status in {"inaccessible", "partial"}:
+                if status_obj.status == "inaccessible":
+                    warnings.append(f"{platform.title()}: {status_obj.message}")
+                    errors.append(f"{platform.title()}: {status_obj.message}")
+                elif status_obj.status == "partial":
                     warnings.append(f"{platform.title()}: {status_obj.message}")
 
         # Auto-follow a GitHub profile discovered from a personal portfolio if none was supplied
         if not (req.github and req.github.strip()) and discovered_links.get("github"):
-            status_obj, payload = _extract_github(discovered_links["github"], client)
+            status_obj, payload, gh_dupes = _extract_github(discovered_links["github"], client, cfg)
+            duplicates_removed += gh_dupes
             sources.append(status_obj)
             _absorb(payload)
 
@@ -838,10 +1087,23 @@ def extract_portfolio(
         if close_client:
             client.close()
 
+    missing_fields: list[str] = []
+    if not merged_name:
+        missing_fields.append("full_name")
+    if not merged_email:
+        missing_fields.append("email")
+    missing_fields.append("phone")  # Public profiles rarely expose personal phone numbers
+    if not merged_education:
+        missing_fields.append("education")
+    if not merged_experience:
+        missing_fields.append("experience")
+
     return PortfolioExtractResponse(
         sources=sources,
         extracted=ExtractedResumeDraft(
             name=merged_name,
+            username=merged_username,
+            headline=merged_headline,
             email=merged_email,
             location=merged_location,
             summary=merged_summary,
@@ -849,8 +1111,13 @@ def extract_portfolio(
             experience=merged_experience,
             projects=merged_projects,
             education=merged_education,
+            achievements=[],
             discovered_links=discovered_links,
+            github_stats=github_stats,
+            missing_fields=missing_fields,
         ),
         ai_refined=ai_refined,
         warnings=warnings,
+        errors=errors,
+        duplicates_removed=duplicates_removed,
     )
