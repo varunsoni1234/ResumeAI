@@ -28,11 +28,18 @@ def get_engine() -> Engine:
         if not settings.DATABASE_URL:
             raise RuntimeError("DATABASE_URL is not configured.")
         url, connect_args = normalize_postgres_url(settings.DATABASE_URL)
-        connect_args.setdefault("connect_timeout", 5)
+        connect_args.setdefault("connect_timeout", 12)
+        connect_args.setdefault("keepalives", 1)
+        connect_args.setdefault("keepalives_idle", 30)
+        connect_args.setdefault("keepalives_interval", 10)
+        connect_args.setdefault("keepalives_count", 5)
         _engine = create_engine(
             url,
+            pool_size=5,
+            max_overflow=10,
+            pool_timeout=20,
             pool_pre_ping=True,
-            pool_recycle=300,
+            pool_recycle=600,
             connect_args=connect_args,
         )
     return _engine

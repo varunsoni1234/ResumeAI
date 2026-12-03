@@ -20,7 +20,10 @@ class Settings(BaseSettings):
     APP_NAME: str = "ResumeAI API"
     ENVIRONMENT: str = "development"
     API_V1_PREFIX: str = "/api/v1"
-    CORS_ORIGINS: str = "http://localhost:8080,http://localhost:8081,http://localhost:5173"
+    CORS_ORIGINS: str = (
+        "http://localhost:8080,http://localhost:8081,http://localhost:5173,"
+        "http://127.0.0.1:8080,http://127.0.0.1:8081,http://127.0.0.1:5173"
+    )
 
     DATABASE_URL: str = ""
     DIRECT_URL: str = ""
@@ -38,7 +41,14 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> List[str]:
         raw = (self.CORS_ORIGINS or "").strip()
         if not raw:
-            return ["http://localhost:8080", "http://localhost:8081", "http://localhost:5173"]
+            return [
+                "http://localhost:8080",
+                "http://localhost:8081",
+                "http://localhost:5173",
+                "http://127.0.0.1:8080",
+                "http://127.0.0.1:8081",
+                "http://127.0.0.1:5173",
+            ]
         if raw.startswith("["):
             parsed = json.loads(raw)
             return [str(v).strip() for v in parsed if str(v).strip()]

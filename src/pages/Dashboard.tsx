@@ -53,7 +53,7 @@ import {
 const LOCAL_STORAGE_KEY = "resume-builder-state";
 
 const Dashboard = () => {
-  const { user, profile, loading: authLoading, refreshProfile } = useAuth();
+  const { user, profile, loading: authLoading, backendSynced, refreshProfile } = useAuth();
   const navigate = useNavigate();
 
   const [resumes, setResumes] = useState<ResumeRecord[]>([]);
@@ -111,6 +111,21 @@ const Dashboard = () => {
       fetchResumes();
     }
   }, [user, authLoading, fetchResumes]);
+
+  useEffect(() => {
+    if (backendSynced && apiError && user) {
+      void fetchResumes();
+    }
+  }, [backendSynced, apiError, user, fetchResumes]);
+
+  useEffect(() => {
+    if (!apiError || !user) return;
+    const onFocus = () => {
+      void fetchResumes();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [apiError, user, fetchResumes]);
 
   // Handle local draft import into FastAPI + PostgreSQL
   const handleImportLocalDraft = async () => {

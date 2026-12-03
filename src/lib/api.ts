@@ -310,10 +310,35 @@ export class ApiError extends Error {
   }
 }
 
-const REQUEST_TIMEOUT_MS = 6000;
+const REQUEST_TIMEOUT_MS = 20000;
 const AI_REQUEST_TIMEOUT_MS = 32000;
 
 type RequestOptions = RequestInit & { timeoutMs?: number };
+
+async function executeFetchWithTimeout(
+  url: string,
+  fetchOptions: RequestInit,
+  headers: Headers,
+  timeoutMs: number
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+
+  try {
+    return await fetch(url, {
+      ...fetchOptions,
+      headers,
+      signal: fetchOptions.signal ?? controller.signal,
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw new ApiError("Backend server timed out. Ensure FastAPI is running on port 8000.", 504);
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { timeoutMs = REQUEST_TIMEOUT_MS, ...fetchOptions } = options;
@@ -328,23 +353,23 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  const url = `${API_BASE_URL}${path}`;
+  const method = (fetchOptions.method || "GET").toUpperCase();
 
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...fetchOptions,
-      headers,
-      signal: fetchOptions.signal ?? controller.signal,
-    });
-  } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") {
-      throw new ApiError("Backend server timed out. Ensure FastAPI is running on port 8000.", 504);
+    response = await executeFetchWithTimeout(url, fetchOptions, headers, timeoutMs);
+  } catch (firstErr) {
+    // Automatically retry once on transient GET timeout/network wakeup
+    const isTransient =
+      (firstErr instanceof ApiError && firstErr.status === 504) ||
+      firstErr instanceof TypeError;
+    if (method === "GET" && isTransient && !fetchOptions.signal?.aborted) {
+      await new Promise((resolve) => window.setTimeout(resolve, 400));
+      response = await executeFetchWithTimeout(url, fetchOptions, headers, timeoutMs);
+    } else {
+      throw firstErr;
     }
-    throw err;
-  } finally {
-    window.clearTimeout(timer);
   }
 
   if (response.status === 204) {
