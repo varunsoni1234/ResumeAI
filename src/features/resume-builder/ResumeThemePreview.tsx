@@ -43,6 +43,62 @@ const getSkills = (skills: string) =>
 
 const sz = (px: number, scale: number) => `${(px * scale).toFixed(2)}px`;
 
+const appendExtraSections = (
+  data: ResumeData,
+  sectionsMap: Record<string, React.ReactNode>,
+  baseKeys: string[],
+  renderHeading: (title: string) => React.ReactNode,
+  tc: string,
+  scale: number,
+  spacingBottom = "12px",
+): string[] => {
+  const keys = [...baseKeys];
+  if (data.achievements && data.achievements.length > 0 && !sectionsMap.achievements) {
+    sectionsMap.achievements = (
+      <section data-resume-block style={{ marginBottom: spacingBottom }}>
+        {renderHeading("Achievements & Awards")}
+        {data.achievements.map((item, i) => (
+          <div key={i} style={{ marginBottom: "5px" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "8px" }}>
+              <strong style={{ color: tc }}>{item.title}</strong>
+              {item.year ? (
+                <span style={{ color: "#64748b", fontSize: sz(8.8, scale), whiteSpace: "nowrap" }}>{item.year}</span>
+              ) : null}
+            </div>
+            {item.issuer ? (
+              <div style={{ color: "#475569", fontSize: sz(9, scale), fontStyle: "italic" }}>{item.issuer}</div>
+            ) : null}
+            {item.description ? (
+              <div style={{ color: tc, marginTop: "2px", fontSize: sz(9.4, scale) }}>
+                <BulletLines text={item.description} />
+              </div>
+            ) : null}
+          </div>
+        ))}
+      </section>
+    );
+    keys.push("achievements");
+  }
+
+  for (const cs of data.customSections || []) {
+    if (!cs.title?.trim() && (!cs.items || cs.items.length === 0)) continue;
+    const key = `custom:${cs.id}`;
+    sectionsMap[key] = (
+      <section data-resume-block style={{ marginBottom: spacingBottom }}>
+        {renderHeading(cs.title || "Additional Section")}
+        {(cs.items || []).map((line, i) => (
+          <div key={i} style={{ color: tc, marginBottom: "3px", fontSize: sz(9.4, scale) }}>
+            <BulletLines text={line} />
+          </div>
+        ))}
+      </section>
+    );
+    keys.push(key);
+  }
+
+  return getOrderedSectionKeys(data, keys);
+};
+
 const BulletLines = ({
   text,
   color = "#334155",
@@ -216,15 +272,22 @@ const ClassicResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borde
     ) : null,
   };
 
-  const orderedKeys = getOrderedSectionKeys(data, [
-    "summary",
-    "experience",
-    "skills",
-    "projects",
-    "education",
-    "certifications",
-    "languages",
-  ]);
+  const orderedKeys = appendExtraSections(
+    data,
+    sections,
+    [
+      "summary",
+      "experience",
+      "skills",
+      "projects",
+      "education",
+      "certifications",
+      "languages",
+    ],
+    (title) => <h3 style={headingStyle}>{title}</h3>,
+    tc,
+    scale,
+  );
 
   return (
     <div
@@ -384,7 +447,14 @@ const ModernResume: FC<ThemeComponentProps> = ({ data, accent, textColor, border
   };
 
   const orderedAside = getOrderedSectionKeys(data, ["skills", "education", "certifications", "languages"]);
-  const orderedMain = getOrderedSectionKeys(data, ["summary", "experience", "projects"]);
+  const orderedMain = appendExtraSections(
+    data,
+    mainSections,
+    ["summary", "experience", "projects"],
+    (title) => <h3 data-resume-block style={mainHeading}>{title}</h3>,
+    tc,
+    scale,
+  );
 
   return (
     <div
@@ -537,15 +607,23 @@ const FresherResume: FC<ThemeComponentProps> = ({ data, accent, textColor, borde
     ) : null,
   };
 
-  const orderedKeys = getOrderedSectionKeys(data, [
-    "summary",
-    "education",
-    "skills",
-    "projects",
-    "experience",
-    "certifications",
-    "languages",
-  ]);
+  const orderedKeys = appendExtraSections(
+    data,
+    sections,
+    [
+      "summary",
+      "education",
+      "skills",
+      "projects",
+      "experience",
+      "certifications",
+      "languages",
+    ],
+    (title) => <h3 style={heading}>{title}</h3>,
+    tc,
+    scale,
+    "13px",
+  );
 
   return (
     <div
@@ -685,15 +763,23 @@ const ExperiencedResume: FC<ThemeComponentProps> = ({ data, accent, textColor, b
     ) : null,
   };
 
-  const orderedKeys = getOrderedSectionKeys(data, [
-    "summary",
-    "experience",
-    "skills",
-    "projects",
-    "education",
-    "certifications",
-    "languages",
-  ]);
+  const orderedKeys = appendExtraSections(
+    data,
+    sections,
+    [
+      "summary",
+      "experience",
+      "skills",
+      "projects",
+      "education",
+      "certifications",
+      "languages",
+    ],
+    (title) => <h3 style={heading}>{title}</h3>,
+    tc,
+    scale,
+    "14px",
+  );
 
   return (
     <div
@@ -866,7 +952,15 @@ const SoftwareEngineerResume: FC<ThemeComponentProps> = ({ data, accent, textCol
   };
 
   const orderedLeft = getOrderedSectionKeys(data, ["skills", "education", "certifications", "languages"]);
-  const orderedRight = getOrderedSectionKeys(data, ["summary", "experience", "projects"]);
+  const orderedRight = appendExtraSections(
+    data,
+    rightSections,
+    ["summary", "experience", "projects"],
+    (title) => <h3 data-resume-block style={mainHeading}>{title}</h3>,
+    tc,
+    scale,
+    "13px",
+  );
 
   return (
     <div
@@ -1028,15 +1122,23 @@ const DataScientistResume: FC<ThemeComponentProps> = ({ data, accent, textColor,
     ) : null,
   };
 
-  const orderedKeys = getOrderedSectionKeys(data, [
-    "summary",
-    "skills",
-    "experience",
-    "projects",
-    "education",
-    "certifications",
-    "languages",
-  ]);
+  const orderedKeys = appendExtraSections(
+    data,
+    sections,
+    [
+      "summary",
+      "skills",
+      "experience",
+      "projects",
+      "education",
+      "certifications",
+      "languages",
+    ],
+    heading,
+    tc,
+    scale,
+    "13px",
+  );
 
   return (
     <div
@@ -1176,7 +1278,15 @@ const MarketingSalesResume: FC<ThemeComponentProps> = ({ data, accent, textColor
     ) : null,
   };
 
-  const orderedKeys = getOrderedSectionKeys(data, ["skills", "experience", "projects", "education", "certifications", "languages"]);
+  const orderedKeys = appendExtraSections(
+    data,
+    sections,
+    ["skills", "experience", "projects", "education", "certifications", "languages"],
+    (title) => <h3 style={heading}>{title}</h3>,
+    tc,
+    scale,
+    "13px",
+  );
 
   return (
     <div
@@ -1309,7 +1419,14 @@ const FinanceAccountingResume: FC<ThemeComponentProps> = ({ data, accent, textCo
     ) : null,
   };
 
-  const orderedKeys = getOrderedSectionKeys(data, ["summary", "skills", "experience", "education", "projects", "certifications", "languages"]);
+  const orderedKeys = appendExtraSections(
+    data,
+    sections,
+    ["summary", "skills", "experience", "education", "projects", "certifications", "languages"],
+    (title) => <h3 style={heading}>{title}</h3>,
+    tc,
+    scale,
+  );
 
   return (
     <div
@@ -1455,7 +1572,15 @@ const CreativeDesignResume: FC<ThemeComponentProps> = ({ data, accent, textColor
   };
 
   const orderedLeft = getOrderedSectionKeys(data, ["skills", "education", "certifications", "languages"]);
-  const orderedRight = getOrderedSectionKeys(data, ["summary", "experience", "projects"]);
+  const orderedRight = appendExtraSections(
+    data,
+    rightSections,
+    ["summary", "experience", "projects"],
+    (title) => <h3 data-resume-block style={heading}>{title}</h3>,
+    tc,
+    scale,
+    "14px",
+  );
 
   return (
     <div
@@ -1587,7 +1712,15 @@ const AcademicResearchResume: FC<ThemeComponentProps> = ({ data, accent, textCol
     ) : null,
   };
 
-  const orderedKeys = getOrderedSectionKeys(data, ["summary", "education", "experience", "projects", "skills", "certifications", "languages"]);
+  const orderedKeys = appendExtraSections(
+    data,
+    sections,
+    ["summary", "education", "experience", "projects", "skills", "certifications", "languages"],
+    (title) => <h3 style={heading}>{title}</h3>,
+    tc,
+    scale,
+    "13px",
+  );
 
   return (
     <div
@@ -1672,10 +1805,15 @@ export const ResumeThemePreview = ({
   };
   if (fontFamily) wrapperStyle.fontFamily = fontFamily;
 
+  const effectiveData: ResumeData = {
+    ...data,
+    targetJobTitle: data.headline || data.targetJobTitle,
+  };
+
   return (
     <div style={wrapperStyle}>
       <SelectedTheme
-        data={data}
+        data={effectiveData}
         accent={accent}
         textColor={textColor}
         borderColor={borderColor}
