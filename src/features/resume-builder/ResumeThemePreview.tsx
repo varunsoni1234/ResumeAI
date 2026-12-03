@@ -68,9 +68,9 @@ const appendExtraSections = (
             {item.issuer ? (
               <div style={{ color: "#475569", fontSize: sz(9, scale), fontStyle: "italic" }}>{item.issuer}</div>
             ) : null}
-            {item.description ? (
-              <div style={{ color: tc, marginTop: "2px", fontSize: sz(9.4, scale) }}>
-                <BulletLines text={item.description} />
+            {item.desc ? (
+              <div style={{ marginTop: "2px" }}>
+                <BulletLines text={item.desc} fontSize={sz(9.4, scale)} color={tc} />
               </div>
             ) : null}
           </div>
@@ -81,16 +81,14 @@ const appendExtraSections = (
   }
 
   for (const cs of data.customSections || []) {
-    if (!cs.title?.trim() && (!cs.items || cs.items.length === 0)) continue;
+    if (!cs.title?.trim() && !cs.content?.trim()) continue;
     const key = `custom:${cs.id}`;
     sectionsMap[key] = (
       <section data-resume-block style={{ marginBottom: spacingBottom }}>
         {renderHeading(cs.title || "Additional Section")}
-        {(cs.items || []).map((line, i) => (
-          <div key={i} style={{ color: tc, marginBottom: "3px", fontSize: sz(9.4, scale) }}>
-            <BulletLines text={line} />
-          </div>
-        ))}
+        {cs.content ? (
+          <BulletLines text={cs.content} fontSize={sz(9.4, scale)} color={tc} />
+        ) : null}
       </section>
     );
     keys.push(key);
