@@ -30,6 +30,9 @@ class Settings(BaseSettings):
     FIREBASE_CREDENTIALS_JSON: str = ""
 
     GEMINI_API_KEY: str = ""
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite"
+    GEMINI_TIMEOUT_SECONDS: float = 25.0
 
     @property
     def cors_origins_list(self) -> List[str]:

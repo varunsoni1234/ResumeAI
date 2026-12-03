@@ -75,6 +75,106 @@ export interface ContactPayload {
   message: string;
 }
 
+export interface AiMetaResponse {
+  source: "gemini" | "fallback";
+  model_used?: string | null;
+  fallback_reason?: string | null;
+  warnings: string[];
+}
+
+export interface AiStatusResponse {
+  gemini_configured: boolean;
+  primary_model: string;
+  fallback_models: string[];
+}
+
+export interface EnhanceBulletPayload {
+  text: string;
+  role?: string;
+  target_role?: string;
+  job_description?: string;
+  context_type?: "experience" | "project";
+}
+
+export interface EnhanceBulletResponse extends AiMetaResponse {
+  enhanced_text: string;
+  improvements_made: string[];
+}
+
+export interface GenerateSummaryPayload {
+  target_role: string;
+  skills?: string;
+  experience_highlights?: string[];
+  years_experience?: number;
+  job_description?: string;
+}
+
+export interface GenerateSummaryResponse extends AiMetaResponse {
+  options: string[];
+}
+
+export interface AnalyzeJdPayload {
+  job_description: string;
+  target_role?: string;
+}
+
+export interface AnalyzeJdResponse extends AiMetaResponse {
+  target_role: string;
+  seniority_level: string;
+  required_skills: string[];
+  preferred_skills: string[];
+  core_responsibilities: string[];
+  key_themes: string[];
+  tailoring_tips: string[];
+}
+
+export interface ImprovementSuggestion {
+  section: string;
+  priority: "high" | "medium" | "low";
+  issue: string;
+  suggestion: string;
+  example_rewrite?: string | null;
+}
+
+export interface ImproveResumePayload {
+  resume_data: Record<string, unknown>;
+  target_role?: string;
+  job_description?: string;
+}
+
+export interface ImproveResumeResponse extends AiMetaResponse {
+  overall_assessment: string;
+  suggestions: ImprovementSuggestion[];
+  priority_keywords: string[];
+}
+
+export interface RewriteResumePayload {
+  resume_data: Record<string, unknown>;
+  target_role?: string;
+  job_description?: string;
+}
+
+export interface ExperienceRewrite {
+  index: number;
+  role: string;
+  company: string;
+  rewritten_desc: string;
+}
+
+export interface ProjectRewrite {
+  index: number;
+  name: string;
+  rewritten_desc: string;
+}
+
+export interface RewriteResumeResponse extends AiMetaResponse {
+  summary: string;
+  skills: string;
+  experience_rewrites: ExperienceRewrite[];
+  project_rewrites: ProjectRewrite[];
+  notes: string[];
+}
+
 export class ApiError extends Error {
   status: number;
 
@@ -86,13 +186,17 @@ export class ApiError extends Error {
 }
 
 const REQUEST_TIMEOUT_MS = 6000;
+const AI_REQUEST_TIMEOUT_MS = 32000;
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+type RequestOptions = RequestInit & { timeoutMs?: number };
+
+async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { timeoutMs = REQUEST_TIMEOUT_MS, ...fetchOptions } = options;
   const currentUser = auth?.currentUser;
   const token = currentUser ? await currentUser.getIdToken() : null;
 
-  const headers = new Headers(options.headers);
-  if (!headers.has("Content-Type") && options.body) {
+  const headers = new Headers(fetchOptions.headers);
+  if (!headers.has("Content-Type") && fetchOptions.body) {
     headers.set("Content-Type", "application/json");
   }
   if (token) {
@@ -100,14 +204,14 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   }
 
   const controller = new AbortController();
-  const timer = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
 
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
-      ...options,
+      ...fetchOptions,
       headers,
-      signal: options.signal ?? controller.signal,
+      signal: fetchOptions.signal ?? controller.signal,
     });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
@@ -173,5 +277,36 @@ export const api = {
     request<{ id: string; created_at: string }>("/contact", {
       method: "POST",
       body: JSON.stringify(payload),
+    }),
+  aiStatus: () => request<AiStatusResponse>("/ai/status"),
+  enhanceBullet: (payload: EnhanceBulletPayload) =>
+    request<EnhanceBulletResponse>("/ai/enhance-bullet", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
+    }),
+  generateSummary: (payload: GenerateSummaryPayload) =>
+    request<GenerateSummaryResponse>("/ai/generate-summary", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
+    }),
+  analyzeJd: (payload: AnalyzeJdPayload) =>
+    request<AnalyzeJdResponse>("/ai/analyze-jd", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
+    }),
+  improveResume: (payload: ImproveResumePayload) =>
+    request<ImproveResumeResponse>("/ai/improve-resume", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
+    }),
+  rewriteResume: (payload: RewriteResumePayload) =>
+    request<RewriteResumeResponse>("/ai/rewrite-resume", {
+      method: "POST",
+      body: JSON.stringify(payload),
+      timeoutMs: AI_REQUEST_TIMEOUT_MS,
     }),
 };

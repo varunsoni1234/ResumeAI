@@ -64,7 +64,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 import { useAuth } from "@/context/AuthContext";
-import { api } from "@/lib/api";
+import { api, type RewriteResumeResponse } from "@/lib/api";
 import { supabase } from "@/integrations/supabase/client";
 import {
   defaultResumeData,
@@ -76,6 +76,7 @@ import {
 import { ResumeThemePreview } from "@/features/resume-builder/ResumeThemePreview";
 import { useResumeExport } from "@/features/resume-builder/useResumeExport";
 import { AtsScoreChecker } from "@/features/resume-builder/AtsScoreChecker";
+import { GeminiAiAssistantCard } from "@/features/resume-builder/GeminiAiAssistantCard";
 import { enhanceBulletWithAI, generateSummaryOptions } from "@/features/resume-builder/aiHelpers";
 import type { ResumeData, ResumeListField, ResumeTheme } from "@/features/resume-builder/types";
 
@@ -314,6 +315,8 @@ const ResumeBuilder = () => {
   const [aiSummaryModalOpen, setAiSummaryModalOpen] = useState(false);
   const [targetRole, setTargetRole] = useState("Software Engineer");
   const [summaryOptions, setSummaryOptions] = useState<string[]>([]);
+  const [summarySource, setSummarySource] = useState<"gemini" | "fallback">("fallback");
+  const [summaryLoading, setSummaryLoading] = useState(false);
   const [enhancingIndex, setEnhancingIndex] = useState<{ type: "exp" | "proj"; index: number } | null>(null);
 
   const { downloadPDF, downloadPNG, downloadJPEG, printResume, exportJSON, copyPlainText } = useResumeExport();
@@ -493,10 +496,21 @@ const ResumeBuilder = () => {
       return;
     }
     setEnhancingIndex({ type: "exp", index });
-    const improved = await enhanceBulletWithAI(exp.desc, exp.role);
-    updateList("experience", index, "desc", improved);
-    setEnhancingIndex(null);
-    toast.success("Bullet points enhanced for ATS impact!");
+    try {
+      const result = await enhanceBulletWithAI(exp.desc, exp.role, {
+        targetRole: data.targetJobTitle,
+        jobDescription: data.targetJobDescription,
+        contextType: "experience",
+      });
+      updateList("experience", index, "desc", result.enhancedText);
+      if (result.source === "fallback" && result.warnings.length > 0) {
+        toast.info(result.warnings[0]);
+      } else {
+        toast.success("Bullet points enhanced with Gemini AI!");
+      }
+    } finally {
+      setEnhancingIndex(null);
+    }
   };
 
   const handleEnhanceProject = async (index: number) => {
@@ -506,19 +520,89 @@ const ResumeBuilder = () => {
       return;
     }
     setEnhancingIndex({ type: "proj", index });
-    const improved = await enhanceBulletWithAI(proj.desc, proj.name);
-    updateList("projects", index, "desc", improved);
-    setEnhancingIndex(null);
-    toast.success("Project description enhanced!");
+    try {
+      const result = await enhanceBulletWithAI(proj.desc, proj.name, {
+        targetRole: data.targetJobTitle,
+        jobDescription: data.targetJobDescription,
+        contextType: "project",
+      });
+      updateList("projects", index, "desc", result.enhancedText);
+      if (result.source === "fallback" && result.warnings.length > 0) {
+        toast.info(result.warnings[0]);
+      } else {
+        toast.success("Project description enhanced with Gemini AI!");
+      }
+    } finally {
+      setEnhancingIndex(null);
+    }
+  };
+
+  const fetchAiSummaries = async (roleForSummary: string) => {
+    setSummaryLoading(true);
+    try {
+      const highlights = data.experience
+        .slice(0, 3)
+        .map((exp) => `${exp.role} at ${exp.company}`.trim())
+        .filter((h) => h !== "at");
+      const result = await generateSummaryOptions(roleForSummary, data.skills, 5, {
+        experienceHighlights: highlights,
+        jobDescription: data.targetJobDescription,
+      });
+      setSummaryOptions(result.options);
+      setSummarySource(result.source);
+      if (result.source === "fallback" && result.warnings.length > 0) {
+        toast.info(result.warnings[0]);
+      }
+    } finally {
+      setSummaryLoading(false);
+    }
   };
 
   const handleOpenAiSummary = () => {
     const roleGuess =
       data.targetJobTitle || data.experience?.[0]?.role || "Software Engineer";
     setTargetRole(roleGuess);
-    const options = generateSummaryOptions(roleGuess, data.skills, 5);
-    setSummaryOptions(options);
     setAiSummaryModalOpen(true);
+    void fetchAiSummaries(roleGuess);
+  };
+
+  const handleApplyAiRewrite = (rewrite: RewriteResumeResponse, mode: "all" | "summary") => {
+    setData((prev) => {
+      if (mode === "summary") {
+        return { ...prev, summary: rewrite.summary || prev.summary };
+      }
+      const nextExp = [...prev.experience];
+      for (const item of rewrite.experience_rewrites) {
+        if (item.index >= 0 && item.index < nextExp.length && item.rewritten_desc.trim()) {
+          nextExp[item.index] = {
+            ...nextExp[item.index],
+            desc: item.rewritten_desc,
+          };
+        }
+      }
+      const nextProj = [...prev.projects];
+      for (const item of rewrite.project_rewrites) {
+        if (item.index >= 0 && item.index < nextProj.length && item.rewritten_desc.trim()) {
+          nextProj[item.index] = {
+            ...nextProj[item.index],
+            desc: item.rewritten_desc,
+          };
+        }
+      }
+      return {
+        ...prev,
+        summary: rewrite.summary || prev.summary,
+        skills: rewrite.skills || prev.skills,
+        experience: nextExp,
+        projects: nextProj,
+      };
+    });
+    setSaveStatus("Unsaved Changes");
+    toast.success(
+      mode === "summary"
+        ? "Applied AI summary to your resume!"
+        : "Applied AI summary, skills, and rewritten bullets!"
+    );
   };
 
   const handleAutoFill = async () => {
@@ -959,6 +1043,13 @@ const ResumeBuilder = () => {
                       )}
                     </Button>
                   </StudioCard>
+
+                  {/* Stage 1 Gemini AI Coach: JD Analysis, Suggestions & Rewriting */}
+                  <GeminiAiAssistantCard
+                    data={data}
+                    onUpdateField={update}
+                    onApplyRewrite={handleApplyAiRewrite}
+                  />
 
                   {/* Dynamic Ordered Content Sections */}
                   {sectionOrder.map((key, index) => {
@@ -1912,38 +2003,53 @@ const ResumeBuilder = () => {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    const next = generateSummaryOptions(targetRole, data.skills, 5);
-                    setSummaryOptions(next);
-                  }}
+                  disabled={summaryLoading}
+                  onClick={() => void fetchAiSummaries(targetRole)}
                   className="shrink-0 gap-1 text-xs"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" /> Regenerate
+                  {summaryLoading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-3.5 w-3.5" />
+                  )}
+                  Regenerate
                 </Button>
               </div>
             </div>
 
             <div className="space-y-2.5">
-              <Label className="text-xs text-muted-foreground">Select a Summary Option:</Label>
-              {summaryOptions.map((opt, idx) => (
-                <div
-                  key={idx}
-                  onClick={() => {
-                    update("summary", opt);
-                    setAiSummaryModalOpen(false);
-                    toast.success("Applied summary to your resume!");
-                  }}
-                  className="p-3.5 rounded-xl border border-border hover:border-primary bg-card/80 hover:bg-accent/40 cursor-pointer transition-all space-y-2 group"
-                >
-                  <div className="flex items-center justify-between text-xs font-semibold text-primary">
-                    <span>Option {idx + 1}</span>
-                    <span className="text-[11px] opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
-                      Use this <Check className="h-3.5 w-3.5" />
-                    </span>
-                  </div>
-                  <p className="text-xs text-foreground/90 leading-relaxed">{opt}</p>
+              <div className="flex items-center justify-between gap-2">
+                <Label className="text-xs text-muted-foreground">Select a Summary Option:</Label>
+                <Badge variant={summarySource === "gemini" ? "default" : "secondary"} className="text-[10px]">
+                  {summarySource === "gemini" ? "Gemini AI" : "Offline Fallback"}
+                </Badge>
+              </div>
+              {summaryLoading && summaryOptions.length === 0 ? (
+                <div className="flex items-center justify-center py-6 text-xs text-muted-foreground gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin text-primary" />
+                  Drafting tailored summaries with Gemini AI...
                 </div>
-              ))}
+              ) : (
+                summaryOptions.map((opt, idx) => (
+                  <div
+                    key={idx}
+                    onClick={() => {
+                      update("summary", opt);
+                      setAiSummaryModalOpen(false);
+                      toast.success("Applied summary to your resume!");
+                    }}
+                    className="p-3.5 rounded-xl border border-border hover:border-primary bg-card/80 hover:bg-accent/40 cursor-pointer transition-all space-y-2 group"
+                  >
+                    <div className="flex items-center justify-between text-xs font-semibold text-primary">
+                      <span>Option {idx + 1}</span>
+                      <span className="text-[11px] opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1">
+                        Use this <Check className="h-3.5 w-3.5" />
+                      </span>
+                    </div>
+                    <p className="text-xs text-foreground/90 leading-relaxed">{opt}</p>
+                  </div>
+                ))
+              )}
             </div>
           </div>
         </DialogContent>

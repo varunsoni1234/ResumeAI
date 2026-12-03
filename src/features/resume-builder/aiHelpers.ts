@@ -1,92 +1,152 @@
-import { supabase } from "@/integrations/supabase/client";
+import { api } from "@/lib/api";
 
-// High-impact action verb replacements
+// High-impact action verb replacements for offline client fallback
 const ACTION_VERB_MAP: Record<string, string[]> = {
-  worked: ["Architected", "Engineered", "Spearheaded", "Implemented", "Executed"],
-  helped: ["Collaborated with cross-functional teams to deliver", "Partnered with stakeholders to accelerate", "Co-engineered"],
-  made: ["Designed and launched", "Fabricated", "Developed from scratch", "Constructed"],
+  "worked on": ["Engineered", "Architected", "Developed"],
+  "worked with": ["Collaborated using", "Built with"],
+  "helped with": ["Supported and delivered", "Contributed to"],
+  "responsible for": ["Led", "Directed"],
+  worked: ["Executed", "Engineered", "Spearheaded"],
+  helped: ["Collaborated with cross-functional teams to deliver", "Partnered with stakeholders to accelerate"],
+  made: ["Designed and launched", "Developed from scratch", "Constructed"],
   did: ["Executed", "Orchestrated", "Spearheaded", "Conducted"],
   changed: ["Refactored", "Optimized", "Transformed", "Modernized"],
   fixed: ["Diagnosed and resolved", "Debugged critical", "Streamlined", "Remediated"],
-  managed: ["Directed", "Orchestrated", "Steered", "Administered", "Mentored"],
-  created: ["Pioneered", "Architected", "Engineered", "Formulated", "Authored"],
+  managed: ["Directed", "Orchestrated", "Steered", "Administered"],
+  created: ["Pioneered", "Architected", "Engineered", "Formulated"],
 };
 
-/**
- * Enhances a bullet point description with action verbs and quantifiable placeholders
- */
-export const enhanceBulletWithAI = async (
-  rawText: string,
-  roleContext?: string
-): Promise<string> => {
-  if (!rawText.trim()) return rawText;
+export interface AiEnhanceResult {
+  enhancedText: string;
+  source: "gemini" | "fallback";
+  modelUsed?: string | null;
+  warnings: string[];
+}
 
-  // 1. Check if Supabase Edge function is available
-  try {
-    const { data, error } = await supabase.functions.invoke("auto-fill-resume", {
-      body: {
-        action: "enhance-bullet",
-        text: rawText,
-        role: roleContext || "",
-      },
-    });
+export interface AiSummaryResult {
+  options: string[];
+  source: "gemini" | "fallback";
+  modelUsed?: string | null;
+  warnings: string[];
+}
 
-    if (!error && data?.enhancedText) {
-      return data.enhancedText;
-    }
-  } catch (err) {
-    // Fallback to intelligent local rewrite
-  }
-
-  // 2. Intelligent client-side ATS enhancement
+function localBulletFallback(rawText: string): string {
   const lines = rawText.split("\n").filter((l) => l.trim().length > 0);
-
   const enhancedLines = lines.map((line) => {
     let clean = line.replace(/^[•*-]\s*/, "").trim();
-
-    // Capitalize first letter
-    clean = clean.charAt(0).toUpperCase() + clean.slice(1);
-
-    // Replace passive words with action verbs
     for (const [passive, replacements] of Object.entries(ACTION_VERB_MAP)) {
-      const regex = new RegExp(`\\b${passive}\\b`, "i");
+      const regex = new RegExp(`^${passive}\\b`, "i");
       if (regex.test(clean)) {
-        const replacement = replacements[Math.floor(Math.random() * replacements.length)];
-        clean = clean.replace(regex, replacement);
+        clean = clean.replace(regex, replacements[0]);
+        break;
       }
     }
-
-    // Ensure bullet point starts with a strong action verb if missing
+    clean = clean.charAt(0).toUpperCase() + clean.slice(1);
     if (!clean.startsWith("• ")) {
       clean = `• ${clean}`;
     }
-
-    // Ensure period at the end
     if (!clean.endsWith(".")) {
       clean += ".";
     }
-
     return clean;
   });
-
   return enhancedLines.join("\n");
+}
+
+function localSummaryFallback(role: string, skills: string, experienceYears = 3): string[] {
+  const cleanRole = role.trim() || "Professional";
+  const skillsArray = skills
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const topSkills =
+    skillsArray.slice(0, 4).join(", ") || "problem solving, domain execution, and cross-functional collaboration";
+
+  return [
+    `Results-driven ${cleanRole} with ${experienceYears}+ years of experience delivering scalable, high-impact solutions. Proven proficiency in ${topSkills}. Committed to operational excellence and measurable business outcomes.`,
+    `${cleanRole} offering hands-on expertise in ${topSkills}. Adept at turning complex requirements into maintainable deliverables while streamlining team workflows.`,
+    `Focused ${cleanRole} specializing in ${topSkills}. Recognized for reliable execution, analytical rigor, and clear communication across product and engineering teams.`,
+  ];
+}
+
+/**
+ * Enhances a resume bullet via FastAPI Gemini integration with graceful local fallback.
+ */
+export const enhanceBulletWithAI = async (
+  rawText: string,
+  roleContext?: string,
+  options?: {
+    targetRole?: string;
+    jobDescription?: string;
+    contextType?: "experience" | "project";
+  }
+): Promise<AiEnhanceResult> => {
+  if (!rawText.trim()) {
+    return { enhancedText: rawText, source: "fallback", warnings: [] };
+  }
+
+  try {
+    const res = await api.enhanceBullet({
+      text: rawText,
+      role: roleContext || undefined,
+      target_role: options?.targetRole || undefined,
+      job_description: options?.jobDescription || undefined,
+      context_type: options?.contextType || "experience",
+    });
+
+    return {
+      enhancedText: res.enhanced_text || rawText,
+      source: res.source,
+      modelUsed: res.model_used,
+      warnings: res.warnings || [],
+    };
+  } catch {
+    return {
+      enhancedText: localBulletFallback(rawText),
+      source: "fallback",
+      modelUsed: null,
+      warnings: ["Backend AI service unreachable; applied offline bullet formatting."],
+    };
+  }
 };
 
 /**
- * Generates tailored executive summaries based on role and skills
+ * Generates tailored executive summary options via FastAPI Gemini integration with fallback.
  */
-export const generateSummaryOptions = (
+export const generateSummaryOptions = async (
   role: string,
   skills: string,
-  experienceYears = 5
-): string[] => {
-  const cleanRole = role.trim() || "Professional";
-  const skillsArray = skills.split(",").map((s) => s.trim()).filter(Boolean);
-  const topSkills = skillsArray.slice(0, 4).join(", ") || "strategic leadership, problem solving, and technical execution";
+  experienceYears = 3,
+  options?: {
+    experienceHighlights?: string[];
+    jobDescription?: string;
+  }
+): Promise<AiSummaryResult> => {
+  try {
+    const res = await api.generateSummary({
+      target_role: role.trim() || "Professional",
+      skills,
+      years_experience: experienceYears,
+      experience_highlights: options?.experienceHighlights || [],
+      job_description: options?.jobDescription || undefined,
+    });
 
-  return [
-    `Results-driven ${cleanRole} with ${experienceYears}+ years of experience building scalable, high-impact solutions. Proven track record in ${topSkills}. Dedicated to engineering excellence, operational efficiency, and cross-functional collaboration to deliver business value.`,
-    `Innovative ${cleanRole} offering proven expertise in ${topSkills}. Adept at translating complex technical requirements into high-performance deliverables while optimizing workflows and mentoring cross-functional teams.`,
-    `High-performing ${cleanRole} specializing in ${topSkills}. Recognized for driving measurable revenue growth, reducing infrastructure latency, and executing end-to-end product lifecycles in fast-paced environments.`,
-  ];
+    if (res.options && res.options.length > 0) {
+      return {
+        options: res.options,
+        source: res.source,
+        modelUsed: res.model_used,
+        warnings: res.warnings || [],
+      };
+    }
+  } catch {
+    // Fall back gracefully if backend is unavailable
+  }
+
+  return {
+    options: localSummaryFallback(role, skills, experienceYears),
+    source: "fallback",
+    modelUsed: null,
+    warnings: ["Backend AI service unreachable; generated offline template summaries."],
+  };
 };
