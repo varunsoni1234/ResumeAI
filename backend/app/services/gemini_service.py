@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import re
+import time
 from typing import Any, TypeVar
 from google import genai
 from google.genai import errors as genai_errors
@@ -217,41 +219,47 @@ def _generate_structured_json(
 
     last_reason = "Gemini failed to produce a valid structured response."
     for model_name in get_candidate_models(cfg):
-        try:
-            response = client.models.generate_content(
-                model=model_name,
-                contents=user_prompt,
-                config=genai_types.GenerateContentConfig(
-                    system_instruction=system_instruction,
-                    temperature=0.35,
-                    response_mime_type="application/json",
-                    response_schema=schema_cls,
-                ),
-            )
-            if response.parsed is not None:
-                parsed = (
-                    response.parsed
-                    if isinstance(response.parsed, schema_cls)
-                    else schema_cls.model_validate(response.parsed)
+        for attempt in range(2):
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=user_prompt,
+                    config=genai_types.GenerateContentConfig(
+                        system_instruction=system_instruction,
+                        temperature=0.35,
+                        response_mime_type="application/json",
+                        response_schema=schema_cls,
+                    ),
                 )
-                return parsed, model_name
+                if response.parsed is not None:
+                    parsed = (
+                        response.parsed
+                        if isinstance(response.parsed, schema_cls)
+                        else schema_cls.model_validate(response.parsed)
+                    )
+                    return parsed, model_name
 
-            raw_text = response.text or ""
-            if not raw_text.strip():
-                last_reason = "Gemini returned an empty response; using deterministic fallback."
-                continue
+                raw_text = response.text or ""
+                if not raw_text.strip():
+                    last_reason = "Gemini returned an empty response; using deterministic fallback."
+                    break
 
-            data = json.loads(_strip_json_fences(raw_text))
-            return schema_cls.model_validate(data), model_name
-        except (ValidationError, json.JSONDecodeError) as exc:
-            logger.warning("Gemini JSON validation failed for %s: %s", model_name, exc.__class__.__name__)
-            last_reason = "Gemini returned malformed structured output; using deterministic fallback."
-            continue
-        except Exception as exc:  # pragma: no cover - network/SDK failure paths tested via mocks
-            logger.warning("Gemini request failed for %s: %s", model_name, exc.__class__.__name__)
-            retry_next, reason = _classify_api_error(exc)
-            last_reason = reason
-            if not retry_next:
+                data = json.loads(_strip_json_fences(raw_text))
+                return schema_cls.model_validate(data), model_name
+            except (ValidationError, json.JSONDecodeError) as exc:
+                logger.warning("Gemini JSON validation failed for %s: %s", model_name, exc.__class__.__name__)
+                last_reason = "Gemini returned malformed structured output; using deterministic fallback."
+                break
+            except Exception as exc:  # pragma: no cover - network/SDK failure paths tested via mocks
+                logger.warning("Gemini request failed for %s (attempt %s): %s", model_name, attempt + 1, exc.__class__.__name__)
+                retry_next, reason = _classify_api_error(exc)
+                last_reason = reason
+                if not retry_next:
+                    raise _GeminiUnavailableError(last_reason)
+                if attempt == 0 and any(k in reason.lower() for k in ("rate limit", "timed out", "transient", "temporarily")):
+                    if not os.getenv("PYTEST_CURRENT_TEST"):
+                        time.sleep(0.4)
+                    continue
                 break
 
     raise _GeminiUnavailableError(last_reason)
@@ -470,7 +478,10 @@ def _fallback_improve_resume(req: ImproveResumeRequest, reason: str) -> ImproveR
                     section="jd_alignment",
                     priority="high",
                     issue="Target job description keywords are absent from your resume draft.",
-                    suggestion=f"Where truthful to your background, integrate keywords such as: {', '.join(priority_keywords[:6])}.",
+                    suggestion=(
+                        f"Only if genuinely supported by your real experience, surface terms such as: "
+                        f"{', '.join(priority_keywords[:6])}. Never add skills you do not possess."
+                    ),
                     example_rewrite=None,
                 )
             )
@@ -658,7 +669,8 @@ def improve_resume(req: ImproveResumeRequest, settings: Settings | None = None) 
     system = (
         "You are a senior hiring manager and ATS readability reviewer. Audit the provided structured resume JSON "
         "and give candid, concrete, high-signal improvement suggestions prioritized as high/medium/low. "
-        "Never invent fake employment or claim to bypass proprietary ATS products."
+        "Never invent fake employment, never suggest adding skills the candidate does not possess, "
+        "never generate a numerical ATS score, and never claim to bypass proprietary ATS products."
     )
     resume_snapshot = json.dumps(req.resume_data or {}, ensure_ascii=False)[:10000]
     prompt = (
