@@ -2,6 +2,7 @@ export interface EducationItem {
   school: string;
   degree: string;
   year: string;
+  location?: string;
 }
 
 export interface ExperienceItem {
@@ -9,12 +10,15 @@ export interface ExperienceItem {
   role: string;
   period: string;
   desc: string;
+  location?: string;
 }
 
 export interface ProjectItem {
   name: string;
   desc: string;
   tech: string;
+  period?: string;
+  location?: string;
 }
 
 export interface CertificationItem {
@@ -59,6 +63,9 @@ export interface ResumeData {
   certifications?: CertificationItem[];
   achievements?: AchievementItem[];
   languages?: LanguageItem[];
+  publications?: string;
+  relevantCoursework?: string;
+  leadership?: string;
   customSections?: CustomSectionItem[];
   sectionOrder?: string[];
   hiddenSections?: string[];
@@ -81,6 +88,7 @@ export type ResumeTheme =
   | "creative-design" // 8. Creative / design
   | "management-executive" // 9. Management / executive
   | "academic-research" // 10. Academic / research
+  | "classic-academic" // 11. Classic single-column academic CV
   // Backwards-compatible aliases
   | "experienced"
   | "compact"

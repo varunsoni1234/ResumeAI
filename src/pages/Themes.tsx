@@ -31,6 +31,8 @@ function getSampleDataForTheme(id: ResumeTheme): ResumeData {
       return demoProfiles.dataScientist.data;
     case "fresher":
       return demoProfiles.fresher.data;
+    case "classic-academic":
+      return demoProfiles.classicAcademic.data;
     case "management-executive":
     case "modern":
     case "finance-accounting":
@@ -41,7 +43,7 @@ function getSampleDataForTheme(id: ResumeTheme): ResumeData {
 }
 
 const CATEGORIES: { id: string; label: string }[] = [
-  { id: "all", label: "All 10 Templates" },
+  { id: "all", label: `All ${primaryTemplates.length} Templates` },
   { id: "corporate", label: "Corporate & Executive" },
   { id: "technical", label: "Technical & Data" },
   { id: "modern", label: "Modern & Growth" },

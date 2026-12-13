@@ -99,7 +99,7 @@ def _scrub_sample_resume_data(raw_data: dict[str, Any]) -> tuple[dict[str, Any],
 
 
 def recommend_theme_for_role(target_role: str, tone: str, resume_type: str = "job_specific") -> str:
-    """Pick the most suitable ATS template from our 10 primary themes."""
+    """Pick the most suitable ATS template from our 11 primary themes."""
     if resume_type in {"fresher", "internship"} or tone == "fresher":
         return "fresher"
     if tone == "academic":
@@ -267,6 +267,9 @@ def _merge_candidate_sources(
         "certifications": [c for c in (base.get("certifications") or []) if isinstance(c, dict) and any(str(v).strip() for v in c.values())],
         "achievements": [a for a in (base.get("achievements") or []) if isinstance(a, dict) and any(str(v).strip() for v in a.values())],
         "languages": [l for l in (base.get("languages") or []) if isinstance(l, dict) and any(str(v).strip() for v in l.values())],
+        "publications": str(base.get("publications") or "").strip(),
+        "relevantCoursework": str(base.get("relevantCoursework") or "").strip(),
+        "leadership": str(base.get("leadership") or "").strip(),
         "customSections": base.get("customSections") or [],
         "targetJobTitle": req.target_role.strip(),
         "targetJobDescription": ats_engine.clean_html_text(req.job_description or base.get("targetJobDescription") or ""),

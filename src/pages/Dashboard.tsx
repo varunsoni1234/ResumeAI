@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { api, type ResumeRecord } from "@/lib/api";
-import { themeMeta, createCleanUserResumeData, isSampleResumeData } from "@/features/resume-builder/data";
+import { themeMeta, primaryTemplates, createCleanUserResumeData, isSampleResumeData } from "@/features/resume-builder/data";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -396,7 +396,7 @@ const Dashboard = () => {
             </div>
             <div>
               <p className="text-xs text-muted-foreground">ATS Themes Available</p>
-              <p className="text-xl font-bold font-display text-foreground">10 Templates</p>
+              <p className="text-xl font-bold font-display text-foreground">{primaryTemplates.length} Templates</p>
             </div>
           </div>
           <div className="glass-card rounded-2xl p-4 flex items-center gap-3.5 hover-lift">
@@ -610,12 +610,12 @@ const Dashboard = () => {
               </Button>
               {isInactive ? (
                 <Button variant="outline" disabled className="gap-2 rounded-xl">
-                  <Lock className="h-4 w-4" /> Browse 10 Templates
+                  <Lock className="h-4 w-4" /> Browse {primaryTemplates.length} Templates
                 </Button>
               ) : (
                 <Link to="/themes">
                   <Button variant="outline" className="gap-2 rounded-xl">
-                    <Sparkles className="h-4 w-4 text-primary" /> Browse 10 Templates
+                    <Sparkles className="h-4 w-4 text-primary" /> Browse {primaryTemplates.length} Templates
                   </Button>
                 </Link>
               )}

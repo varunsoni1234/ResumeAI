@@ -3,6 +3,7 @@ import { useSearchParams, useNavigate, Link } from "react-router-dom";
 import {
   ArrowLeft,
   Award,
+  BookOpen,
   Briefcase,
   Check,
   ChevronDown,
@@ -325,6 +326,7 @@ const ResumeBuilder = () => {
   const [studioTab, setStudioTab] = useState<"content" | "design" | "ats">("content");
   const [mobileView, setMobileView] = useState<"editor" | "preview">("editor");
   const [showPageGuides, setShowPageGuides] = useState(true);
+  const [showAcademicFields, setShowAcademicFields] = useState(false);
 
   // Section Ordering and Visibility State
   const sectionOrder = useMemo(() => {
@@ -336,6 +338,9 @@ const ResumeBuilder = () => {
       "education",
       "certifications",
       "achievements",
+      "publications",
+      "relevantCoursework",
+      "leadership",
       "languages",
       ...(data.customSections || []).map((c) => `custom:${c.id}`),
     ];
@@ -359,6 +364,9 @@ const ResumeBuilder = () => {
     education: "Education",
     certifications: "Certifications",
     achievements: "Achievements & Awards",
+    publications: "Publications",
+    relevantCoursework: "Relevant Coursework",
+    leadership: "Leadership & Extracurricular",
     languages: "Languages",
   };
 
@@ -604,11 +612,11 @@ const ResumeBuilder = () => {
   };
 
   const addEducation = () =>
-    update("education", [...data.education, { school: "", degree: "", year: "" }]);
+    update("education", [...data.education, { school: "", degree: "", year: "", location: "" }]);
   const addExperience = () =>
-    update("experience", [...data.experience, { company: "", role: "", period: "", desc: "" }]);
+    update("experience", [...data.experience, { company: "", role: "", period: "", desc: "", location: "" }]);
   const addProject = () =>
-    update("projects", [...data.projects, { name: "", desc: "", tech: "" }]);
+    update("projects", [...data.projects, { name: "", desc: "", tech: "", period: "", location: "" }]);
 
   const addCertification = () => {
     const certs = data.certifications || [];
@@ -1108,6 +1116,28 @@ const ResumeBuilder = () => {
 
   const slugBase = title.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-") || "resume";
 
+  const handlePrimaryPdfDownload = async () => {
+    if (user) {
+      await downloadVectorPdf(
+        {
+          title,
+          theme,
+          data,
+          styling: {
+            customAccent,
+            customTextColor,
+            customBorderColor,
+            customFontSize,
+            customFontFamily,
+          },
+        },
+        `${slugBase}.pdf`
+      );
+      return;
+    }
+    await downloadPDF(`${slugBase}.pdf`);
+  };
+
   return (
     <div className="min-h-[calc(100vh-4rem)] auth-mesh-bg flex flex-col">
       {/* Studio Top Bar */}
@@ -1233,32 +1263,16 @@ const ResumeBuilder = () => {
               <DropdownMenuContent align="end" className="w-60 rounded-2xl p-1.5">
                 <DropdownMenuLabel className="text-xs">PDF, DOCX & Print</DropdownMenuLabel>
                 <DropdownMenuItem
-                  onClick={() => void downloadPDF(`${slugBase}.pdf`)}
+                  onClick={() => void handlePrimaryPdfDownload()}
                   className="gap-2 text-xs cursor-pointer rounded-xl"
                 >
-                  <FileDown className="h-4 w-4 text-rose-500" /> Download PDF (Preview Match)
+                  <FileDown className="h-4 w-4 text-rose-500" /> Download PDF (ATS Vector)
                 </DropdownMenuItem>
                 <DropdownMenuItem
-                  onClick={() =>
-                    void downloadVectorPdf(
-                      {
-                        title,
-                        theme,
-                        data,
-                        styling: {
-                          customAccent,
-                          customTextColor,
-                          customBorderColor,
-                          customFontSize,
-                          customFontFamily,
-                        },
-                      },
-                      `${slugBase}-vector.pdf`
-                    )
-                  }
+                  onClick={() => void downloadPDF(`${slugBase}-snapshot.pdf`)}
                   className="gap-2 text-xs cursor-pointer rounded-xl"
                 >
-                  <FileDown className="h-4 w-4 text-indigo-500" /> Download Vector PDF (ReportLab)
+                  <FileDown className="h-4 w-4 text-indigo-500" /> Download PDF (Visual Snapshot)
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() =>
@@ -1770,12 +1784,20 @@ const ResumeBuilder = () => {
                                     className="h-8 text-xs"
                                   />
                                 </div>
-                                <Input
-                                  placeholder="Dates (e.g. Jan 2022 – Present)"
-                                  value={exp.period}
-                                  onChange={(e) => updateList("experience", i, "period", e.target.value)}
-                                  className="h-8 text-xs"
-                                />
+                                <div className="grid sm:grid-cols-2 gap-2">
+                                  <Input
+                                    placeholder="Dates (e.g. Jan 2022 – Present)"
+                                    value={exp.period}
+                                    onChange={(e) => updateList("experience", i, "period", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                  <Input
+                                    placeholder="Location (optional)"
+                                    value={exp.location || ""}
+                                    onChange={(e) => updateList("experience", i, "location", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
                                 <Textarea
                                   placeholder="• Quantified achievements starting with strong action verbs..."
                                   value={exp.desc}
@@ -1862,6 +1884,20 @@ const ResumeBuilder = () => {
                                     className="h-8 text-xs"
                                   />
                                 </div>
+                                <div className="grid sm:grid-cols-2 gap-2">
+                                  <Input
+                                    placeholder="Dates (optional, e.g. Fall 2025)"
+                                    value={proj.period || ""}
+                                    onChange={(e) => updateList("projects", i, "period", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                  <Input
+                                    placeholder="Location / Context (optional)"
+                                    value={proj.location || ""}
+                                    onChange={(e) => updateList("projects", i, "location", e.target.value)}
+                                    className="h-8 text-xs"
+                                  />
+                                </div>
                                 <Textarea
                                   placeholder="Key outcome and architecture..."
                                   value={proj.desc}
@@ -1923,20 +1959,26 @@ const ResumeBuilder = () => {
                                   onChange={(e) => updateList("education", i, "school", e.target.value)}
                                   className="h-8 text-xs"
                                 />
-                                <div className="grid sm:grid-cols-2 gap-2">
+                                <div className="grid sm:grid-cols-3 gap-2">
                                   <Input
                                     placeholder="Degree & Major"
                                     value={edu.degree}
                                     onChange={(e) => updateList("education", i, "degree", e.target.value)}
-                                    className="h-8 text-xs"
+                                    className="h-8 text-xs sm:col-span-2"
                                   />
                                   <Input
-                                    placeholder="Year (e.g. 2023)"
+                                    placeholder="Dates / Year"
                                     value={edu.year}
                                     onChange={(e) => updateList("education", i, "year", e.target.value)}
                                     className="h-8 text-xs"
                                   />
                                 </div>
+                                <Input
+                                  placeholder="Campus / Location (optional)"
+                                  value={edu.location || ""}
+                                  onChange={(e) => updateList("education", i, "location", e.target.value)}
+                                  className="h-8 text-xs"
+                                />
                               </div>
                             ))}
                             <Button
@@ -2130,6 +2172,53 @@ const ResumeBuilder = () => {
                       );
                     }
 
+                    if (key === "publications" || key === "relevantCoursework" || key === "leadership") {
+                      const isAcademicTheme = theme === "classic-academic" || theme === "academic-research";
+                      const value = (data[key] || "") as string;
+                      if (!isAcademicTheme && !showAcademicFields && !value.trim()) {
+                        return null;
+                      }
+                      const metaMap = {
+                        publications: {
+                          title: "Publications",
+                          subtitle: "Peer-reviewed papers, preprints, posters, or technical reports",
+                          placeholder: "• Author, A. (2025). Title of Paper. Conference / Journal.",
+                        },
+                        relevantCoursework: {
+                          title: "Relevant Coursework",
+                          subtitle: "Key academic subjects & graduate coursework (one per line or comma-separated)",
+                          placeholder: "• Algorithms & Data Structures, Operating Systems, Machine Learning, Distributed Systems",
+                        },
+                        leadership: {
+                          title: "Leadership & Extracurricular Activities",
+                          subtitle: "Clubs, volunteering, mentoring, societies, and campus leadership",
+                          placeholder: "• President, Computer Science Society — Organized 300+ attendee hackathon (2024)",
+                        },
+                      }[key];
+                      return (
+                        <StudioCard
+                          key={key}
+                          title={metaMap.title}
+                          subtitle={metaMap.subtitle}
+                          icon={BookOpen}
+                          isHidden={isHidden}
+                          isFirst={isFirst}
+                          isLast={isLast}
+                          onMoveUp={() => moveSection(key, "up")}
+                          onMoveDown={() => moveSection(key, "down")}
+                          onToggleVisibility={() => toggleSectionVisibility(key)}
+                        >
+                          <Textarea
+                            placeholder={metaMap.placeholder}
+                            value={value}
+                            onChange={(e) => update(key, e.target.value)}
+                            rows={2}
+                            className="text-xs leading-relaxed"
+                          />
+                        </StudioCard>
+                      );
+                    }
+
                     if (key === "languages") {
                       return (
                         <StudioCard
@@ -2184,6 +2273,24 @@ const ResumeBuilder = () => {
 
                     return null;
                   })}
+                  {theme !== "classic-academic" &&
+                    theme !== "academic-research" &&
+                    !data.publications?.trim() &&
+                    !data.relevantCoursework?.trim() &&
+                    !data.leadership?.trim() && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setShowAcademicFields((v) => !v)}
+                        className="w-full gap-1.5 rounded-xl text-xs h-8 bg-background/40"
+                      >
+                        <BookOpen className="h-3.5 w-3.5 text-primary" />
+                        {showAcademicFields
+                          ? "Hide Academic Sections (Publications, Coursework, Leadership)"
+                          : "Add Academic Sections (Publications, Coursework, Leadership)"}
+                      </Button>
+                    )}
                 </>
               )}
 
@@ -2673,7 +2780,7 @@ const ResumeBuilder = () => {
                 </Button>
                 <Button
                   size="sm"
-                  onClick={() => void downloadPDF(`${slugBase}.pdf`)}
+                  onClick={() => void handlePrimaryPdfDownload()}
                   className="gap-1.5 text-xs rounded-xl hero-gradient text-primary-foreground"
                 >
                   <Download className="h-3.5 w-3.5" /> Download PDF

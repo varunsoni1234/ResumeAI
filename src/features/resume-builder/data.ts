@@ -18,6 +18,9 @@ export const blankResumeData: ResumeData = {
   certifications: [],
   achievements: [],
   languages: [],
+  publications: "",
+  relevantCoursework: "",
+  leadership: "",
   customSections: [],
   sectionOrder: [
     "summary",
@@ -27,6 +30,9 @@ export const blankResumeData: ResumeData = {
     "education",
     "certifications",
     "achievements",
+    "publications",
+    "relevantCoursework",
+    "leadership",
     "languages",
   ],
   hiddenSections: [],
@@ -34,12 +40,13 @@ export const blankResumeData: ResumeData = {
   targetJobDescription: "",
 };
 
-const SAMPLE_NAMES = new Set(["john doe", "dr. alex rivera", "emily zhang", "marcus vance"]);
+const SAMPLE_NAMES = new Set(["john doe", "dr. alex rivera", "emily zhang", "marcus vance", "arjun mehta"]);
 const SAMPLE_EMAILS = new Set([
   "john.doe@example.com",
   "alex.rivera@ai-research.org",
   "emily.zhang@alumni.edu",
   "marcus.vance@executive.io",
+  "arjun.mehta@university.edu",
 ]);
 const SAMPLE_URL_MARKERS = [
   "johndoe",
@@ -48,6 +55,7 @@ const SAMPLE_URL_MARKERS = [
   "emilyzhang",
   "marcus-vance-pm",
   "marcusvance",
+  "arjunmehta",
 ];
 
 export function isSampleResumeData(data?: Partial<ResumeData> | null): boolean {
@@ -79,6 +87,9 @@ export function createCleanUserResumeData(
     certifications: [],
     achievements: [],
     languages: [],
+    publications: "",
+    relevantCoursework: "",
+    leadership: "",
     customSections: [],
     sectionOrder: [...(blankResumeData.sectionOrder || [])],
     hiddenSections: [],
@@ -306,6 +317,72 @@ export const demoProfiles: Record<string, { label: string; role: string; data: R
       hiddenSections: [],
     },
   },
+  classicAcademic: {
+    label: "Classic Academic CV",
+    role: "CS Honours & Research Candidate",
+    recommendedTheme: "classic-academic",
+    data: {
+      linkedin: "https://linkedin.com/in/arjunmehta",
+      github: "https://github.com/arjunmehta",
+      portfolio: "https://arjunmehta.edu",
+      website: "",
+      name: "Arjun Mehta",
+      headline: "B.Tech Computer Science & Engineering Candidate",
+      email: "arjun.mehta@university.edu",
+      phone: "+1 (555) 412-8890",
+      location: "Boston, MA",
+      summary: "Final-year Computer Science student focused on distributed systems, applied machine learning, and compiler optimization with industry internship and peer-reviewed research experience.",
+      skills: "Languages: C++, Python, TypeScript, SQL\nFrameworks: React, Node.js, FastAPI, PyTorch\nTools & Platforms: Linux, Git, Docker, PostgreSQL, LaTeX",
+      education: [
+        { school: "Institute of Technology", degree: "Bachelor of Technology — Computer Science and Engineering (CGPA: 9.2/10)", year: "Aug 2022 – May 2026", location: "Boston, MA" },
+        { school: "Central Academy", degree: "Higher Secondary (XII), Mathematics & Computer Science (95.4%)", year: "2020 – 2022", location: "Chicago, IL" },
+      ],
+      experience: [
+        {
+          company: "Apex Systems Laboratory",
+          role: "Software Engineering Intern",
+          period: "May 2025 – Aug 2025",
+          location: "Remote",
+          desc: "• Designed and deployed a high-throughput telemetry ingestion pipeline handling 15,000 events/sec in Python and PostgreSQL.\n• Reduced query latency by 38% via indexed partitioning and materialized analytical views.",
+        },
+        {
+          company: "Department of Computer Science",
+          role: "Undergraduate Teaching & Research Assistant",
+          period: "Jan 2024 – Apr 2025",
+          location: "Boston, MA",
+          desc: "• Mentored 120+ undergraduates in Algorithms and Data Structures labs and authored automated grading harnesses.\n• Co-developed reproducible benchmark evaluations for sparse matrix storage formats.",
+        },
+      ],
+      projects: [
+        {
+          name: "Distributed Ledger & Escrow Settlement Engine",
+          tech: "Python, TypeScript, FastAPI, PostgreSQL",
+          period: "2025",
+          location: "Capstone Project",
+          desc: "• Architected an idempotent ledger engine with double-entry audit trails, role-based access control, and automated reconciliation tests.",
+        },
+        {
+          name: "Neural Academic Citation & Query Assistant",
+          tech: "Python, scikit-learn, FAISS, React",
+          period: "2024",
+          location: "Research Lab",
+          desc: "• Built semantic search and TF-IDF ranking over 25,000 open-access CS papers achieving 91% top-5 retrieval recall.",
+        },
+      ],
+      achievements: [
+        { title: "Dean's Academic Merit List (Top 2% Cohort)", issuer: "Institute of Technology", year: "2024", desc: "" },
+        { title: "Regional Finalist — Collegiate Programming Contest", issuer: "ICPC Regionals", year: "2024", desc: "" },
+      ],
+      certifications: [
+        { name: "AWS Certified Cloud Practitioner", issuer: "Amazon Web Services", year: "2025" },
+      ],
+      publications: "• Mehta, A., Rao, K. \"Low-Latency Sparse Feature Indexing for Academic Document Retrieval,\" Undergraduate Systems Symposium, 2025.",
+      relevantCoursework: "• Data Structures & Algorithms, Operating Systems, Database Management Systems, Distributed Systems, Machine Learning, Computer Networks",
+      leadership: "• President, ACM Student Chapter — Organized weekly systems study groups and annual 300-participant collegiate hackathon (2024 – 2025).",
+      sectionOrder: ["summary", "education", "experience", "projects", "skills", "achievements", "certifications", "publications", "relevantCoursework", "leadership"],
+      hiddenSections: [],
+    },
+  },
 };
 
 export interface TemplateCatalogItem {
@@ -398,6 +475,14 @@ export const primaryTemplates: TemplateCatalogItem[] = [
     accent: "#1e293b",
     bestFor: "PhD, Faculty & Lab Researchers",
   },
+  {
+    id: "classic-academic",
+    label: "Classic Academic",
+    category: "traditional",
+    description: "Traditional single-column monochrome CV with crisp horizontal dividers and right-aligned dates & locations.",
+    accent: "#111827",
+    bestFor: "Students, Graduates, Faculty & Academic CVs",
+  },
 ];
 
 export const themeMeta: Record<ResumeTheme, { label: string; accent: string }> = {
@@ -411,6 +496,7 @@ export const themeMeta: Record<ResumeTheme, { label: string; accent: string }> =
   "creative-design": { label: "Editorial Product", accent: "#7c3aed" },
   "management-executive": { label: "Executive Leadership", accent: "#1e40af" },
   "academic-research": { label: "Academic & Research CV", accent: "#1e293b" },
+  "classic-academic": { label: "Classic Academic", accent: "#111827" },
   // Backwards-compatible aliases
   experienced: { label: "Executive Leadership", accent: "#1e40af" },
   compact: { label: "Wall Street Traditional", accent: "#334155" },
