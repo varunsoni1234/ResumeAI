@@ -400,6 +400,10 @@ export const useResumeExport = () => {
         parts.push(data.languages.map((l) => `${l.language} (${l.proficiency})`).join(" • "));
       }
 
+      if (data.publications?.trim()) parts.push(`\nPUBLICATIONS\n${data.publications.trim()}`);
+      if (data.relevantCoursework?.trim()) parts.push(`\nRELEVANT COURSEWORK\n${data.relevantCoursework.trim()}`);
+      if (data.leadership?.trim()) parts.push(`\nLEADERSHIP & EXTRACURRICULAR ACTIVITIES\n${data.leadership.trim()}`);
+
       if (data.customSections && data.customSections.length > 0) {
         data.customSections.forEach((cs) => {
           if (!cs.title?.trim() && !cs.content?.trim()) return;

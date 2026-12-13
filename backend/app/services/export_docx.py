@@ -72,16 +72,41 @@ def _font_family(spec: TemplateSpec) -> str:
     return "Georgia" if spec.font_kind == "serif" else "Calibri"
 
 
-def _add_styled_run(paragraph, text: str, font_name: str, size_pt: float, color: RGBColor, bold: bool = False):
+def _add_styled_run(paragraph, text: str, font_name: str, size_pt: float, color: RGBColor, bold: bool = False, italic: bool = False):
     run = paragraph.add_run(text)
     run.font.name = font_name
     run.font.size = Pt(size_pt)
     run.font.color.rgb = color
     run.bold = bold
+    run.italic = italic
     return run
 
 
+def _academic_custom_map(data: dict[str, Any]) -> tuple[dict[str, list[str]], set[str]]:
+    mapped: dict[str, list[str]] = {"publications": [], "relevantCoursework": [], "leadership": []}
+    consumed: set[str] = set()
+    for idx, cs in enumerate(data.get("customSections") or []):
+        title = str(cs.get("title") or "").strip().lower()
+        content = str(cs.get("content") or "").strip()
+        if not content:
+            continue
+        cid = str(cs.get("id") or idx)
+        if "publication" in title:
+            mapped["publications"].append(content)
+            consumed.add(cid)
+        elif "coursework" in title or "courses" in title:
+            mapped["relevantCoursework"].append(content)
+            consumed.add(cid)
+        elif "leadership" in title or "extracurricular" in title:
+            mapped["leadership"].append(content)
+            consumed.add(cid)
+    return mapped, consumed
+
+
 def _add_header_to_doc(doc: Document, data: dict[str, Any], spec: TemplateSpec, font_name: str, content_width_mm: float) -> None:
+    if spec.header_style == "sidebar":
+        return
+
     contact_line = "  |  ".join(p for p in (data["email"], data["phone"], data["location"]) if p)
     links_line = "  |  ".join(data["links"])
 
@@ -134,6 +159,50 @@ def _add_header_to_doc(doc: Document, data: dict[str, Any], spec: TemplateSpec, 
         sp.paragraph_format.space_after = Pt(4)
         return
 
+    if spec.header_style == "academic_split":
+        tbl = doc.add_table(rows=1, cols=2)
+        tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+        tbl.autofit = False
+        _clear_table_borders(tbl)
+        left_c = tbl.cell(0, 0)
+        right_c = tbl.cell(0, 1)
+        left_c.width = Mm(content_width_mm * 0.66)
+        right_c.width = Mm(content_width_mm * 0.34)
+        _set_cell_margins(left_c, top_dxa=20, bottom_dxa=60, left_dxa=0, right_dxa=80)
+        _set_cell_margins(right_c, top_dxa=20, bottom_dxa=60, left_dxa=80, right_dxa=0)
+
+        p_name = left_c.paragraphs[0]
+        p_name.paragraph_format.space_before = Pt(0)
+        p_name.paragraph_format.space_after = Pt(1.5)
+        _add_styled_run(p_name, data["name"], font_name, 18.5, _rgb(spec.text_color), bold=True)
+        if data["targetJobTitle"]:
+            p_role = left_c.add_paragraph()
+            p_role.paragraph_format.space_before = Pt(0)
+            p_role.paragraph_format.space_after = Pt(1.5)
+            _add_styled_run(p_role, data["targetJobTitle"], font_name, 9.8, _rgb(spec.muted_color), bold=True)
+        loc_links = "  |  ".join(p for p in (data["location"], links_line) if p)
+        if loc_links:
+            p_ll = left_c.add_paragraph()
+            p_ll.paragraph_format.space_before = Pt(0)
+            p_ll.paragraph_format.space_after = Pt(0)
+            _add_styled_run(p_ll, loc_links, font_name, 8.6, _rgb(spec.muted_color))
+
+        first_r = True
+        for val in (data["email"], data["phone"]):
+            if val:
+                rp = right_c.paragraphs[0] if first_r else right_c.add_paragraph()
+                first_r = False
+                rp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+                rp.paragraph_format.space_before = Pt(0)
+                rp.paragraph_format.space_after = Pt(1)
+                _add_styled_run(rp, val, font_name, 8.7, _rgb(spec.muted_color))
+
+        p_rule = doc.add_paragraph()
+        p_rule.paragraph_format.space_before = Pt(0)
+        p_rule.paragraph_format.space_after = Pt(4)
+        _add_bottom_border(p_rule, spec.border_color, sz_eighths=12)
+        return
+
     align = WD_ALIGN_PARAGRAPH.CENTER if spec.header_style == "centered" else WD_ALIGN_PARAGRAPH.LEFT
     p_name = doc.add_paragraph()
     p_name.alignment = align
@@ -178,9 +247,11 @@ def _add_section_to_container(
     first_para_reusable: list[Any] | None = None,
 ) -> None:
     sz = spec.base_font_size
-    tc = _rgb(spec.text_color)
-    ac = _rgb(spec.accent)
-    mc = _rgb(spec.muted_color)
+    inverse = compact_sidebar and spec.sidebar_text_mode == "inverse"
+    tc = RGBColor(255, 255, 255) if inverse else _rgb(spec.text_color)
+    ac = RGBColor(255, 255, 255) if inverse else _rgb(spec.accent)
+    mc = RGBColor(230, 238, 252) if inverse else _rgb(spec.muted_color)
+    rule_hex = "FFFFFF" if inverse else spec.border_color
 
     def _new_para() -> Any:
         if first_para_reusable:
@@ -195,7 +266,7 @@ def _add_section_to_container(
         p.paragraph_format.space_after = Pt(3)
         p.paragraph_format.keep_with_next = True
         _add_styled_run(p, title.upper(), font_name, sz, ac, bold=True)
-        _add_bottom_border(p, spec.border_color, sz_eighths=6)
+        _add_bottom_border(p, rule_hex, sz_eighths=6)
 
     def _bullet(text: str) -> None:
         p = _new_para()
@@ -230,7 +301,24 @@ def _add_section_to_container(
         return
 
     if section_key == "skills" and data["skills"]:
-        _section_heading("Tech Stack & Skills" if compact_sidebar else "Core Skills")
+        _section_heading("Technical Skills" if spec.id == "classic-academic" else ("Tech Stack & Skills" if compact_sidebar else "Core Skills"))
+        if spec.id == "classic-academic":
+            raw_lines = [ln.strip() for ln in str(data.get("skills_raw") or "").splitlines() if ln.strip()]
+            if len(raw_lines) > 1 and any(":" in ln for ln in raw_lines):
+                for ln in raw_lines:
+                    clean_ln = ln.lstrip("•-*▸ ").strip()
+                    p = _new_para()
+                    p.paragraph_format.left_indent = Mm(4.0)
+                    p.paragraph_format.first_line_indent = Mm(-3.0)
+                    p.paragraph_format.space_before = Pt(0)
+                    p.paragraph_format.space_after = Pt(1.5)
+                    if ":" in clean_ln and clean_ln.index(":") < 28:
+                        cat, vals = clean_ln.split(":", 1)
+                        _add_styled_run(p, f"•  {cat.strip()}: ", font_name, sz - 0.3, tc, bold=True)
+                        _add_styled_run(p, vals.strip(), font_name, sz - 0.3, tc)
+                    else:
+                        _add_styled_run(p, f"•  {clean_ln}", font_name, sz - 0.3, tc)
+                return
         p = _new_para()
         p.paragraph_format.space_before = Pt(1)
         p.paragraph_format.space_after = Pt(3)
@@ -240,23 +328,49 @@ def _add_section_to_container(
         return
 
     if section_key == "experience" and data["experience"]:
-        _section_heading("Work Experience")
+        _section_heading("Experience" if spec.id == "classic-academic" else "Work Experience")
         for exp in data["experience"]:
-            _title_with_right(exp["role"] or "Role", exp["period"])
-            if exp["company"]:
-                p_co = _new_para()
-                p_co.paragraph_format.space_before = Pt(0)
-                p_co.paragraph_format.space_after = Pt(1.5)
-                p_co.paragraph_format.keep_with_next = True
-                _add_styled_run(p_co, exp["company"], font_name, sz - 0.4, ac, bold=True)
+            if spec.id == "classic-academic":
+                loc_str = str(exp.get("location") or "").strip()
+                _title_with_right(exp["company"] or exp["role"] or "Experience", loc_str or exp["period"])
+                role_txt = exp["role"] if exp["company"] else ""
+                period_txt = exp["period"] if loc_str else ""
+                if role_txt or period_txt:
+                    p_sub = _new_para()
+                    p_sub.paragraph_format.space_before = Pt(0)
+                    p_sub.paragraph_format.space_after = Pt(1.5)
+                    p_sub.paragraph_format.keep_with_next = True
+                    if right_tab_mm > 30 and period_txt:
+                        p_sub.paragraph_format.tab_stops.add_tab_stop(Mm(right_tab_mm), WD_TAB_ALIGNMENT.RIGHT)
+                        _add_styled_run(p_sub, role_txt, font_name, sz - 0.3, tc, italic=True)
+                        _add_styled_run(p_sub, f"\t{period_txt}", font_name, sz - 0.8, mc, italic=True)
+                    else:
+                        _add_styled_run(p_sub, role_txt or period_txt, font_name, sz - 0.3, tc, italic=True)
+            else:
+                _title_with_right(exp["role"] or "Role", exp["period"])
+                if exp["company"]:
+                    p_co = _new_para()
+                    p_co.paragraph_format.space_before = Pt(0)
+                    p_co.paragraph_format.space_after = Pt(1.5)
+                    p_co.paragraph_format.keep_with_next = True
+                    _add_styled_run(p_co, exp["company"], font_name, sz - 0.4, ac, bold=True)
             for b in parse_bullets(exp["desc"]):
                 _bullet(b)
         return
 
     if section_key == "projects" and data["projects"]:
-        _section_heading("Key Projects")
+        _section_heading("Projects" if spec.id == "classic-academic" else "Key Projects")
         for proj in data["projects"]:
-            _title_with_right(proj["name"] or "Project", proj["tech"])
+            if spec.id == "classic-academic":
+                right_meta = " • ".join(x for x in (proj.get("period"), proj.get("location")) if x)
+                _title_with_right(proj["name"] or "Project", right_meta)
+                if proj["tech"]:
+                    p_t = _new_para()
+                    p_t.paragraph_format.space_before = Pt(0)
+                    p_t.paragraph_format.space_after = Pt(1.5)
+                    _add_styled_run(p_t, f"Tech Stack: {proj['tech']}", font_name, sz - 0.6, mc, italic=True)
+            else:
+                _title_with_right(proj["name"] or "Project", proj["tech"])
             for b in parse_bullets(proj["desc"]):
                 _bullet(b)
         return
@@ -264,7 +378,22 @@ def _add_section_to_container(
     if section_key == "education" and data["education"]:
         _section_heading("Education")
         for edu in data["education"]:
-            if compact_sidebar:
+            if spec.id == "classic-academic":
+                loc_str = str(edu.get("location") or "").strip()
+                _title_with_right(edu["school"] or edu["degree"] or "Education", loc_str or edu["year"])
+                deg_txt = edu["degree"] if edu["school"] else ""
+                yr_txt = edu["year"] if loc_str else ""
+                if deg_txt or yr_txt:
+                    p_sub = _new_para()
+                    p_sub.paragraph_format.space_before = Pt(0)
+                    p_sub.paragraph_format.space_after = Pt(2)
+                    if right_tab_mm > 30 and yr_txt:
+                        p_sub.paragraph_format.tab_stops.add_tab_stop(Mm(right_tab_mm), WD_TAB_ALIGNMENT.RIGHT)
+                        _add_styled_run(p_sub, deg_txt, font_name, sz - 0.4, tc, italic=True)
+                        _add_styled_run(p_sub, f"\t{yr_txt}", font_name, sz - 0.8, mc, italic=True)
+                    else:
+                        _add_styled_run(p_sub, deg_txt or yr_txt, font_name, sz - 0.4, tc, italic=True)
+            elif compact_sidebar:
                 p_deg = _new_para()
                 p_deg.paragraph_format.space_before = Pt(2)
                 p_deg.paragraph_format.space_after = Pt(0.5)
@@ -326,6 +455,20 @@ def _add_section_to_container(
                 _add_styled_run(p_desc, ach["desc"], font_name, sz - 0.6, mc)
         return
 
+    if section_key in ("publications", "relevantCoursework", "leadership"):
+        academic_map, _ = _academic_custom_map(data)
+        combined = "\n".join(p for p in [str(data.get(section_key) or "").strip(), *academic_map[section_key]] if p)
+        if combined.strip():
+            heading_map = {
+                "publications": "Publications",
+                "relevantCoursework": "Relevant Coursework",
+                "leadership": "Leadership & Extracurricular Activities",
+            }
+            _section_heading(heading_map[section_key])
+            for b in parse_bullets(combined):
+                _bullet(b)
+        return
+
     if section_key == "languages" and data["languages"]:
         _section_heading("Languages")
         if compact_sidebar:
@@ -348,6 +491,10 @@ def _add_section_to_container(
 
     if section_key.startswith("custom:"):
         target_id = section_key.split(":", 1)[1]
+        if spec.id == "classic-academic":
+            _, consumed = _academic_custom_map(data)
+            if target_id in consumed:
+                return
         for idx, custom in enumerate(data["customSections"]):
             if str(custom.get("id") or idx) == target_id:
                 _section_heading(custom["title"])
@@ -417,6 +564,23 @@ def generate_docx_bytes(
         _set_cell_margins(right_cell, top_dxa=100, bottom_dxa=100, left_dxa=200, right_dxa=60)
 
         left_reusable = [left_cell.paragraphs[0]]
+        if spec.header_style == "sidebar":
+            p_name = left_reusable.pop(0)
+            p_name.paragraph_format.space_before = Pt(0)
+            p_name.paragraph_format.space_after = Pt(2)
+            _add_styled_run(p_name, data["name"], font_name, 17.5, RGBColor(255, 255, 255), bold=True)
+            if data["targetJobTitle"]:
+                p_role = left_cell.add_paragraph()
+                p_role.paragraph_format.space_before = Pt(0)
+                p_role.paragraph_format.space_after = Pt(3)
+                _add_styled_run(p_role, data["targetJobTitle"], font_name, 9.6, RGBColor(236, 243, 255), bold=True)
+            for item in (data["email"], data["phone"], data["location"], *data["links"]):
+                if item:
+                    p_meta = left_cell.add_paragraph()
+                    p_meta.paragraph_format.space_before = Pt(0.5)
+                    p_meta.paragraph_format.space_after = Pt(1)
+                    _add_styled_run(p_meta, item, font_name, 8.2, RGBColor(230, 238, 252))
+
         for k in sidebar_keys:
             _add_section_to_container(
                 left_cell,

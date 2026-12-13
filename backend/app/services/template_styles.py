@@ -13,7 +13,7 @@ class TemplateSpec:
     id: str
     label: str
     layout: str  # "single" | "two_col_left"
-    header_style: str  # "centered" | "banner" | "left_rule" | "tinted_band" | "clean_rule"
+    header_style: str  # "centered" | "banner" | "left_rule" | "tinted_band" | "clean_rule" | "sidebar" | "academic_split"
     font_kind: str  # "sans" | "serif"
     accent: str
     text_color: str
@@ -23,11 +23,25 @@ class TemplateSpec:
     base_font_size: float
     default_section_order: tuple[str, ...]
     sidebar_sections: tuple[str, ...] = ("skills", "education", "certifications", "languages")
+    sidebar_text_mode: str = "dark"  # "dark" | "inverse"
 
 
 _STD_ORDER = ("summary", "experience", "skills", "projects", "education", "certifications", "achievements", "languages")
 _FRESHER_ORDER = ("summary", "education", "skills", "projects", "experience", "certifications", "achievements", "languages")
 _ACADEMIC_ORDER = ("summary", "education", "experience", "projects", "certifications", "achievements", "skills", "languages")
+_CLASSIC_ACADEMIC_ORDER = (
+    "summary",
+    "education",
+    "experience",
+    "projects",
+    "skills",
+    "achievements",
+    "certifications",
+    "publications",
+    "relevantCoursework",
+    "leadership",
+    "languages",
+)
 
 _TEMPLATES: dict[str, TemplateSpec] = {
     "classic": TemplateSpec(
@@ -48,15 +62,16 @@ _TEMPLATES: dict[str, TemplateSpec] = {
         id="modern",
         label="Modern Corporate",
         layout="two_col_left",
-        header_style="banner",
+        header_style="sidebar",
         font_kind="sans",
         accent="#2563eb",
-        text_color="#1e293b",
+        text_color="#0f172a",
         border_color="#cbd5e1",
         muted_color="#475569",
-        sidebar_bg="#f1f5f9",
+        sidebar_bg="#2563eb",
         base_font_size=9.8,
         default_section_order=_STD_ORDER,
+        sidebar_text_mode="inverse",
     ),
     "software-engineer": TemplateSpec(
         id="software-engineer",
@@ -170,6 +185,20 @@ _TEMPLATES: dict[str, TemplateSpec] = {
         base_font_size=9.8,
         default_section_order=_ACADEMIC_ORDER,
     ),
+    "classic-academic": TemplateSpec(
+        id="classic-academic",
+        label="Classic Academic",
+        layout="single",
+        header_style="academic_split",
+        font_kind="serif",
+        accent="#111827",
+        text_color="#111827",
+        border_color="#1f2937",
+        muted_color="#374151",
+        sidebar_bg="#ffffff",
+        base_font_size=9.6,
+        default_section_order=_CLASSIC_ACADEMIC_ORDER,
+    ),
 }
 
 _ALIASES: dict[str, str] = {
@@ -221,6 +250,8 @@ def resolve_template_spec(theme_id: str, styling: dict[str, Any] | None = None) 
     except (TypeError, ValueError):
         pass
 
+    sidebar_bg = accent if base.sidebar_text_mode == "inverse" else base.sidebar_bg
+
     return TemplateSpec(
         id=base.id,
         label=base.label,
@@ -231,10 +262,11 @@ def resolve_template_spec(theme_id: str, styling: dict[str, Any] | None = None) 
         text_color=text_color,
         border_color=border_color,
         muted_color=base.muted_color,
-        sidebar_bg=base.sidebar_bg,
+        sidebar_bg=sidebar_bg,
         base_font_size=round(font_size, 2),
         default_section_order=base.default_section_order,
         sidebar_sections=base.sidebar_sections,
+        sidebar_text_mode=base.sidebar_text_mode,
     )
 
 
@@ -281,6 +313,7 @@ def normalize_resume_data(data: dict[str, Any]) -> dict[str, Any]:
             "company": str(item.get("company") or "").strip(),
             "role": str(item.get("role") or "").strip(),
             "period": str(item.get("period") or "").strip(),
+            "location": str(item.get("location") or "").strip(),
             "desc": str(item.get("desc") or "").strip(),
         }
         for item in (data.get("experience") or [])
@@ -292,6 +325,7 @@ def normalize_resume_data(data: dict[str, Any]) -> dict[str, Any]:
             "school": str(item.get("school") or "").strip(),
             "degree": str(item.get("degree") or "").strip(),
             "year": str(item.get("year") or "").strip(),
+            "location": str(item.get("location") or "").strip(),
         }
         for item in (data.get("education") or [])
         if isinstance(item, dict)
@@ -301,6 +335,8 @@ def normalize_resume_data(data: dict[str, Any]) -> dict[str, Any]:
         {
             "name": str(item.get("name") or "").strip(),
             "tech": str(item.get("tech") or "").strip(),
+            "period": str(item.get("period") or "").strip(),
+            "location": str(item.get("location") or "").strip(),
             "desc": str(item.get("desc") or "").strip(),
         }
         for item in (data.get("projects") or [])
@@ -343,7 +379,13 @@ def normalize_resume_data(data: dict[str, Any]) -> dict[str, Any]:
         for idx, item in enumerate(data.get("customSections") or [])
         if isinstance(item, dict) and str(item.get("title") or "").strip() and str(item.get("content") or "").strip()
     ]
-    skills_list = [s.strip() for s in str(data.get("skills") or "").split(",") if s.strip()]
+    raw_skills = str(data.get("skills") or "").strip()
+    skills_list = [
+        s.strip()
+        for chunk in raw_skills.splitlines()
+        for s in chunk.split(",")
+        if s.strip()
+    ]
 
     return {
         "name": str(data.get("name") or "").strip() or "Your Name",
@@ -358,6 +400,7 @@ def normalize_resume_data(data: dict[str, Any]) -> dict[str, Any]:
         ],
         "summary": str(data.get("summary") or "").strip(),
         "skills": ", ".join(skills_list),
+        "skills_raw": raw_skills,
         "skills_list": skills_list,
         "experience": exp,
         "education": edu,
@@ -365,6 +408,9 @@ def normalize_resume_data(data: dict[str, Any]) -> dict[str, Any]:
         "certifications": certs,
         "achievements": achievements,
         "languages": langs,
+        "publications": str(data.get("publications") or "").strip(),
+        "relevantCoursework": str(data.get("relevantCoursework") or "").strip(),
+        "leadership": str(data.get("leadership") or "").strip(),
         "customSections": custom_sections,
         "sectionOrder": data.get("sectionOrder") or [],
         "hiddenSections": data.get("hiddenSections") or [],
