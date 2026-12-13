@@ -1,21 +1,21 @@
 # ResumeAI — AI-Powered ATS Resume Builder
 
-Build ATS-optimized resumes with live compatibility scoring, AI-powered bullet & summary enhancement, 10 tailored resume themes, cloud persistence, and multi-format export (PDF, Print/Vector PDF, PNG, JPEG, TXT, JSON).
+Build ATS-optimized resumes with live compatibility scoring, AI-powered bullet & summary enhancement, 11 tailored resume themes (including **Classic Academic**), cloud persistence, and multi-format export (Selectable Vector PDF via ReportLab, Visual Snapshot PDF, DOCX, Print, PNG, JPEG, TXT, JSON).
 
 ## Features
 
-- **10 ATS-Friendly Resume Themes** (`/themes`, `/builder`): Classic, Modern, Software Engineer, Data Scientist, Marketing & Sales, Finance & Accounting, Fresher, Creative Design, Management & Executive, Academic Research.
-- **Live ATS Compatibility Checker**: Keyword matching against target Job Descriptions, action verb & metric detection, section completeness, and prioritized recommendations.
-- **AI Writing Assistants**: Bullet point action-verb enhancer & AI Executive Summary generator (with Supabase Edge Function + client-side fallback).
+- **11 ATS-Friendly Resume Themes** (`/themes`, `/builder`): Executive Classic, Modern Corporate, Software Engineer, Data & AI/ML, Growth & Marketing, Wall Street Traditional, Graduate / Entry-Level, Editorial Product, Executive Leadership, Academic & Research CV, and Classic Academic.
+- **SaaS ATS Compatibility Dashboard**: Independent Python NLP/TF-IDF/LSA & scikit-learn evaluation separating General Quality, Parsing Compatibility, and Job Description Match, paired with tabbed Keyword Gap Checks, prioritized Recommendations, expandable Advanced Technical Analysis, and Evaluation History.
+- **AI Writing Assistants**: Gemini-powered summary, bullet enhancement, structured drafting, and non-destructive GitHub/Portfolio/LinkedIn-text extraction with deterministic fallbacks.
 - **Flexible Layout Controls**: Section reordering, visibility toggles, curated color palettes, typography controls, and toggleable A4 page-break guides.
-- **Export Engine**: Vector browser print (`@media print`), canvas PDF (`jsPDF` + `html2canvas`), PNG, JPEG, TXT clipboard copy, and JSON backup/restore.
-- **Cloud Sync & Auth** (`/login`, `/signup`, `/forgot-password`, `/dashboard`, `/profile`): Supabase Authentication, resume CRUD, duplication, local draft import, and user profile settings.
+- **Export Engine**: Multi-page selectable A4 Vector PDF (`ReportLab` matching two-column sidebars & single-column templates), editable DOCX (`python-docx`), client A4 visual snapshot PDF, PNG, JPEG, TXT clipboard copy, and JSON backup/restore.
+- **Cloud Sync & Auth** (`/login`, `/signup`, `/forgot-password`, `/dashboard`, `/profile`, `/admin`): Firebase Authentication, FastAPI REST backend, Supabase PostgreSQL persistence, resume CRUD, duplication, and separate Admin console.
 
 ## Tech Stack
 
-- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, shadcn/ui
-- **Backend / Auth**: Supabase (`profiles`, `resumes`, `contact_submissions`, Edge Functions)
-- **Testing & Linting**: Vitest, Testing Library, ESLint, TypeScript (`tsc --noEmit`)
+- **Frontend**: React 18, TypeScript, Vite, Tailwind CSS, Radix UI / shadcn/ui
+- **Backend / Auth**: Python FastAPI, SQLAlchemy + Alembic, Firebase Auth, Supabase PostgreSQL, Gemini API, scikit-learn / NLTK, ReportLab & python-docx
+- **Testing & Linting**: Vitest, Testing Library, Pytest, ESLint, TypeScript (`tsc --noEmit`)
 
 ## Local Development
 
