@@ -3,6 +3,7 @@ import { render } from "@testing-library/react";
 import {
   createCleanUserResumeData,
   defaultResumeData,
+  demoProfiles,
   isSampleResumeData,
   primaryTemplates,
 } from "@/features/resume-builder/data";
@@ -10,7 +11,9 @@ import { ResumeThemePreview } from "@/features/resume-builder/ResumeThemePreview
 import { computePageSlices } from "@/features/resume-builder/useResumeExport";
 
 describe("Professional Resume Templates", () => {
-  it("renders all 10 primary templates with complete resume content and zero emojis", () => {
+  it("renders all 11 primary templates including Classic Academic with complete content and zero emojis", () => {
+    expect(primaryTemplates.length).toBeGreaterThanOrEqual(11);
+    expect(primaryTemplates.some((t) => t.id === "classic-academic")).toBe(true);
     const sample = {
       ...defaultResumeData,
       headline: "Principal Platform Engineer",
@@ -77,6 +80,63 @@ describe("Professional Resume Templates", () => {
     expect(clean.email).toBe("priya@company.org");
     expect(clean.experience).toEqual([]);
     expect(isSampleResumeData(clean)).toBe(false);
+    expect(isSampleResumeData(demoProfiles.classicAcademic.data)).toBe(true);
+  });
+
+  it("renders Classic Academic template with all 10 academic sections and hides blank sections", () => {
+    const fullAcademic = demoProfiles.classicAcademic.data;
+    const { container, unmount } = render(
+      <ResumeThemePreview data={fullAcademic} theme="classic-academic" accent="#111827" />,
+    );
+    const fullText = container.textContent || "";
+    expect(fullText).toContain("Professional Summary");
+    expect(fullText).toContain("Education");
+    expect(fullText).toContain("Experience");
+    expect(fullText).toContain("Projects");
+    expect(fullText).toContain("Technical Skills");
+    expect(fullText).toContain("Achievements");
+    expect(fullText).toContain("Certifications");
+    expect(fullText).toContain("Publications");
+    expect(fullText).toContain("Relevant Coursework");
+    expect(fullText).toContain("Leadership & Extracurricular Activities");
+    expect(fullText).toContain("Boston, MA");
+    expect(fullText).toContain("May 2025 – Aug 2025");
+    unmount();
+
+    const sparse = {
+      ...createCleanUserResumeData("Maya Lin", "maya@edu.org"),
+      summary: "Research assistant focusing on NLP evaluation.",
+      skills: "Python, SQL",
+    };
+    const { container: sparseContainer, unmount: unmountSparse } = render(
+      <ResumeThemePreview data={sparse} theme="classic-academic" accent="#111827" />,
+    );
+    const sparseText = sparseContainer.textContent || "";
+    expect(sparseText).toContain("Maya Lin");
+    expect(sparseText).toContain("Professional Summary");
+    expect(sparseText).toContain("Technical Skills");
+    expect(sparseText).not.toContain("Publications");
+    expect(sparseText).not.toContain("Relevant Coursework");
+    expect(sparseText).not.toContain("Leadership & Extracurricular Activities");
+    unmountSparse();
+  });
+
+  it("keeps non-collapsing main column spacing in Modern two-column preview with long summaries", () => {
+    const longSummaryResume = {
+      ...defaultResumeData,
+      summary:
+        "Versatile Software Engineer with deep architecture experience across distributed microservices, TypeScript, FastAPI, Python, PostgreSQL, cloud infrastructure, CI/CD, and system design challenges.".repeat(2),
+    };
+    const { container, unmount } = render(
+      <ResumeThemePreview data={longSummaryResume} theme="modern" accent="#2563eb" />,
+    );
+    const mainEl = container.querySelector("main") as HTMLElement | null;
+    const asideEl = container.querySelector("aside") as HTMLElement | null;
+    expect(mainEl?.style.display).toBe("flex");
+    expect(mainEl?.style.flexDirection).toBe("column");
+    expect(mainEl?.style.minWidth).toMatch(/^0(px)?$/);
+    expect(asideEl?.style.minWidth).toMatch(/^0(px)?$/);
+    unmount();
   });
 });
 

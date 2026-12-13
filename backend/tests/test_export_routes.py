@@ -18,6 +18,7 @@ _PRIMARY_THEMES = [
     "creative-design",
     "management-executive",
     "academic-research",
+    "classic-academic",
 ]
 
 _USER1_CLAIMS = {
@@ -163,7 +164,7 @@ def test_all_10_templates_pdf_and_docx_render_cleanly_a4() -> None:
 def test_multipage_pdf_and_docx_preserve_all_entries_across_single_and_two_col() -> None:
     dense = _dense_multipage_resume()
 
-    for theme_id in ("classic", "fresher", "software-engineer", "modern", "creative-design"):
+    for theme_id in ("classic", "classic-academic", "fresher", "software-engineer", "modern", "creative-design"):
         pdf_bytes = generate_pdf_bytes(theme_id, dense)
         reader = PdfReader(BytesIO(pdf_bytes))
         assert len(reader.pages) >= 2, f"Expected multi-page PDF for {theme_id}"
@@ -180,6 +181,96 @@ def test_multipage_pdf_and_docx_preserve_all_entries_across_single_and_two_col()
         for idx in range(1, 9):
             assert f"RoleTitleMarker-{idx}" in docx_text
         assert "ProjectMarker-5" in docx_text
+
+
+def test_modern_two_column_pdf_keeps_sidebar_and_main_side_by_side() -> None:
+    payload = _sample_resume()
+    pdf_bytes = generate_pdf_bytes("modern", payload)
+    reader = PdfReader(BytesIO(pdf_bytes))
+
+    coords: list[tuple[str, float, float]] = []
+
+    def _visitor(text, cm, tm, font_dict, font_size):
+        snippet = text.strip()
+        if snippet:
+            coords.append((snippet, float(cm[4]), float(cm[5])))
+
+    reader.pages[0].extract_text(visitor_text=_visitor)
+
+    sidebar_hits = [x for t, x, _ in coords if "Sebastián Ramírez" in t or "CORE COMPETENCIES" in t]
+    main_hits = [x for t, x, _ in coords if "EXECUTIVE PROFILE" in t or "PROFESSIONAL EXPERIENCE" in t]
+
+    assert sidebar_hits and all(x < 190.0 for x in sidebar_hits), f"Expected header/skills in left sidebar, got {sidebar_hits}"
+    assert main_hits and all(x > 215.0 for x in main_hits), f"Expected main sections in right column, got {main_hits}"
+
+
+def test_classic_academic_supports_all_10_sections_and_omits_blank_ones() -> None:
+    full_academic = {
+        **_sample_resume(),
+        "experience": [
+            {
+                "company": "MIT CSAIL",
+                "role": "Research Intern",
+                "period": "Summer 2024",
+                "location": "Cambridge, MA",
+                "desc": "• Benchmarked sparse matrix kernels.",
+            }
+        ],
+        "education": [
+            {
+                "school": "UC Berkeley",
+                "degree": "B.S. EECS",
+                "year": "2021 - 2025",
+                "location": "Berkeley, CA",
+            }
+        ],
+        "projects": [
+            {
+                "name": "Academic Search",
+                "tech": "Python, FAISS",
+                "period": "Spring 2025",
+                "location": "Honors Thesis",
+                "desc": "• Indexed 20K papers.",
+            }
+        ],
+        "skills": "Languages: Python, C++\nFrameworks: PyTorch, FastAPI",
+        "achievements": [{"title": "Dean's Honors", "issuer": "Berkeley", "year": "2024", "desc": ""}],
+        "publications": "• Ramirez, S. (2025). Sparse Kernel Benchmarks. Systems Workshop.",
+        "relevantCoursework": "• Algorithms, Operating Systems, Distributed Systems",
+        "leadership": "• President, Computer Science Society",
+    }
+    pdf_text = "\n".join(p.extract_text() or "" for p in PdfReader(BytesIO(generate_pdf_bytes("classic-academic", full_academic))).pages)
+    for token in (
+        "PROFESSIONAL SUMMARY",
+        "EDUCATION",
+        "EXPERIENCE",
+        "PROJECTS",
+        "TECHNICAL SKILLS",
+        "ACHIEVEMENTS",
+        "CERTIFICATIONS",
+        "PUBLICATIONS",
+        "RELEVANT COURSEWORK",
+        "LEADERSHIP & EXTRACURRICULAR",
+        "Cambridge, MA",
+        "Berkeley, CA",
+        "Honors Thesis",
+    ):
+        assert token in pdf_text, f"Missing {token} in Classic Academic PDF"
+
+    docx_text = _extract_docx_all_text(generate_docx_bytes("classic-academic", full_academic))
+    assert "Sparse Kernel Benchmarks" in docx_text
+    assert "Computer Science Society" in docx_text
+
+    sparse_academic = {
+        "name": "Minimal Scholar",
+        "email": "scholar@uni.edu",
+        "skills": "Python, LaTeX",
+    }
+    sparse_pdf = "\n".join(p.extract_text() or "" for p in PdfReader(BytesIO(generate_pdf_bytes("classic-academic", sparse_academic))).pages)
+    assert "Minimal Scholar" in sparse_pdf
+    assert "PUBLICATIONS" not in sparse_pdf
+    assert "RELEVANT COURSEWORK" not in sparse_pdf
+    assert "LEADERSHIP" not in sparse_pdf
 
 
 def test_hidden_sections_and_sparse_resume_supported() -> None:
